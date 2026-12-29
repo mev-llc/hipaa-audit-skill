@@ -11,6 +11,11 @@ test('a leak is found in plain, encoded and reformatted text', () => {
   assert.deepEqual(leaks('/search?phone=%2B1%20555%20010%204477'), ['phone']);
   assert.deepEqual(leaks('/search?phone=(555)+010-4477'), ['phone']);
   assert.deepEqual(leaks('born 02/27/1931'), ['birthDate']);
+  for (const date of ['1931-02-27 08:15', '1931-02-27T00:00:00Z', '2/27/1931', '27.02.1931 10', '19310227', '02%2F27%2F1931'])
+    assert.deepEqual(leaks(`born ${date}`), ['birthDate'], date);
+  assert.deepEqual(leaks('50% off, /search?email=zyxandra.quillfeather%40example.test'), ['firstName', 'lastName', 'email']);
+  assert.deepEqual(leaks('%E0%A4%A /search?name=%51uillfeather'), ['lastName']);
+  assert.deepEqual(leaks('id 9193102271'), []);
   assert.deepEqual(leaks({ note: CANARY.note }), ['note']);
   assert.deepEqual(leaks('100% done, form 5550, 1044, 77'), []);
 });
@@ -40,9 +45,11 @@ test('risky source lines are reported, safe ones are not', () => {
 
 test('an allowed line needs a reason and must still exist', () => {
   const files = [{ file: 'a.js', text: "localStorage.setItem('lang', 'en')" }];
-  const key = 'a.js: stored on the device';
+  const key = `a.js: stored on the device: ${files[0].text}`;
   assert.deepEqual(riskySource(files, { [key]: 'the interface language' }), []);
   assert.ok(riskySource(files, { [key]: '' }).length > 0);
+  const second = [{ file: 'a.js', text: `${files[0].text}\nlocalStorage.setItem('draft', form)` }];
+  assert.deepEqual(riskySource(second, { [key]: 'the interface language' }), ['a.js:2 stored on the device']);
   assert.match(riskySource([{ file: 'a.js', text: '' }], { [key]: 'the interface language' }).join(), /no longer found/);
 });
 

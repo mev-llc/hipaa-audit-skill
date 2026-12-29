@@ -11,13 +11,15 @@ export const CANARY = {
   note: 'canary-note-7f3a',
 };
 
-const decode = (text) => {
-  try {
-    return decodeURIComponent(text.replace(/\+/g, ' '));
-  } catch {
-    return text;
-  }
-};
+// Each escaped run is decoded by itself: one stray "%" must not hide the rest of the text.
+const decode = (text) =>
+  text.replace(/\+/g, ' ').replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+  });
 const digits = (text) => text.replace(/\D/g, '');
 
 // The names of the canary fields that show in a log line, an address, a message or a reply.
@@ -32,8 +34,9 @@ export function leaks(output, canary = CANARY) {
       if (text.includes(wanted)) return true;
       if (field === 'phone') return numbers.some((n) => n.includes(digits(wanted).slice(-10)));
       if (field === 'birthDate') {
-        const [y, m, d] = wanted.split('-');
-        return numbers.some((n) => [y + m + d, m + d + y, d + m + y].includes(n));
+        const [y, m, d] = wanted.split('-').map((part) => `0?${Number(part)}`);
+        const forms = [[y, m, d], [m, d, y], [d, m, y]].map((parts) => parts.join('\\D?'));
+        return new RegExp(`(?<!\\d)(?:${forms.join('|')})(?!\\d)`).test(text);
       }
       return false;
     })
@@ -80,7 +83,7 @@ const PATTERNS = [
   ['whole object in a log', /\b(?:console|logger|log)\s*\.\s*(?:log|info|warn|error|debug)\s*\([^)]*\b(?:req(?:uest)?\.body|patient|formData)\b(?!\s*\??\.\s*id\b|Id\b)/i],
 ];
 
-// Reads source lines for known risky forms. `files` is [{ file, text }]. `allow` maps "file: problem" to the reason it is fine.
+// Reads source lines for known risky forms. `files` is [{ file, text }]. `allow` maps "file: problem: the trimmed line" to the reason it is fine.
 // It knows only these forms and cannot follow a value through variables: the canary checks above are the stronger ones.
 export function riskySource(files, allow = {}) {
   if (!files.length) return ['no files were given: the check looked at nothing'];
@@ -90,7 +93,7 @@ export function riskySource(files, allow = {}) {
     text.split('\n').forEach((line, i) => {
       for (const [problem, pattern] of PATTERNS) {
         if (!pattern.test(line)) continue;
-        const key = `${file}: ${problem}`;
+        const key = `${file}: ${problem}: ${line.trim()}`;
         if (String(allow[key] ?? '').trim()) used.add(key);
         else problems.push(`${file}:${i + 1} ${problem}`);
       }
