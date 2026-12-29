@@ -25,7 +25,7 @@ In Claude Code:
 /plugin install hipaa-audit@mev-hipaa
 ```
 
-Or copy `skills/hipaa-audit` into `~/.claude/skills/`. The report script needs Node.js and nothing else.
+Or copy the folders in `skills` into `~/.claude/skills/`. The report script needs Node.js and nothing else.
 
 ## Use
 
@@ -36,6 +36,16 @@ Audit this app for HIPAA
 ```
 
 It first asks about things the code cannot show: real patients, signed BAAs, backups, training. "I don't know" is a fine answer, and it becomes a question in the report.
+
+## While you build
+
+The plugin has a second skill, `hipaa-dev`: short rules for planning, writing, testing and reviewing code that touches patient data, and small guard tests to copy into a project. Claude Code loads it when the work calls for it, or ask:
+
+```
+Plan this feature by the HIPAA rules
+```
+
+The tests send a made-up patient through your code and fail when the name shows up in a log, an address, a message or somebody else's screen. They catch common mistakes; they do not prove that an app is safe.
 
 ## What it does with your code
 
@@ -51,10 +61,12 @@ It first asks about things the code cannot show: real patients, signed BAAs, bac
 | `skills/hipaa-audit/rules.json` | the 46 controls |
 | `skills/hipaa-audit/intake.json` | the questions asked first |
 | `skills/hipaa-audit/render.mjs` | checks the findings and builds the page |
+| `skills/hipaa-dev/rules.md` | the rules for building |
+| `skills/hipaa-dev/tests` | the guard tests and a sample |
 
 Some numbers, such as 15 idle minutes and 12-character passwords, are this catalog's choice. HIPAA does not name them.
 
-Run the tests with `node --test test/*.test.mjs`.
+Run the tests with `node --test test/*.test.mjs skills/hipaa-dev/tests/*.test.mjs`.
 
 ## Who made it
 
