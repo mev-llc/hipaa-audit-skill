@@ -1,0 +1,14 @@
+{
+  "name": "mev-hipaa",
+  "description": "HIPAA tools for Claude Code from MEV.",
+  "owner": {
+    "name": "MEV, LLC"
+  },
+  "plugins": [
+    {
+      "name": "hipaa-audit",
+      "source": "./",
+      "description": "HIPAA gap assessment of an app's code."
+    }
+  ]
+}

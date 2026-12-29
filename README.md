@@ -1,0 +1,64 @@
+# HIPAA audit skill for Claude Code
+
+Point it at the code of a healthcare app. It checks 25 controls from the HIPAA Security, Privacy and Breach Notification Rules, looks up whether each vendor signs a BAA, and builds a report page in English and Ukrainian.
+
+![The report for a made-up app](examples/report.png)
+
+> **This is a gap assessment, not a certification and not legal advice.** An AI model reads the code, so it can miss things or be too strict. Have a person check the findings before you act on them.
+
+## What the report holds
+
+- A verdict and a scorecard: passes, partial, fails, unknown, or a question for the client.
+- For each control: what was found, the file and line, the fix and its size.
+- Every outside service, whether it can receive patient data, and its BAA position with a link to the vendor's page.
+- The work left, in order.
+
+The report in the picture is for an app that does not exist: [`examples/report.html`](examples/report.html).
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add mev-llc/hipaa-audit-skill
+/plugin install hipaa-audit@mev-hipaa
+```
+
+Or copy `skills/hipaa-audit` into `~/.claude/skills/`. The report script needs Node.js and nothing else.
+
+## Use
+
+Open the app's folder in Claude Code and ask:
+
+```
+Audit this app for HIPAA
+```
+
+It first asks about things the code cannot show: real patients, signed BAAs, backups, training. "I don't know" is a fine answer, and it becomes a question in the report.
+
+## What it does with your code
+
+- The skill tells Claude to read only: not to edit, install or run the audited app, and not to open real `.env` files.
+- Claude Code sends the code it reads to the model you use. Do not run it on a folder that holds real patient data.
+- The report lists weak points. If Claude has an artifact tool, the page is created there, private to you; otherwise it is a local file. Share it with care.
+
+## Change it
+
+| File | What it holds |
+|---|---|
+| `skills/hipaa-audit/SKILL.md` | the steps |
+| `skills/hipaa-audit/rules.json` | the 25 controls |
+| `skills/hipaa-audit/intake.json` | the questions asked first |
+| `skills/hipaa-audit/render.mjs` | checks the findings and builds the page |
+
+Some numbers, such as 15 idle minutes and 12-character passwords, are this catalog's choice. HIPAA does not name them.
+
+Run the tests with `node --test test/*.test.mjs`.
+
+## Who made it
+
+[MEV](https://mev.com), a custom software development company.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

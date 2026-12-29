@@ -1,0 +1,235 @@
+{
+  "_comment": "Shape only: a real audit.json lists all 25 rules of rules.json. Every reader-facing text is { en, uk }.",
+  "app": {
+    "name": "Clinic intake",
+    "commit": "a1b2c3d",
+    "date": "2026-12-10",
+    "stack": {
+      "en": "React frontend exported from Base44; data, auth and files on Base44 (@base44/sdk).",
+      "uk": "React-фронтенд, експортований з Base44; дані, автентифікація і файли на Base44 (@base44/sdk)."
+    }
+  },
+  "verdict": "not-ready",
+  "summary": {
+    "en": "Not ready for PHI. Patient records live on Base44, and its BAA position is unconfirmed. The app keeps patient data in localStorage and logs whole records. Moving it means rebuilding the backend on infrastructure under a BAA.",
+    "uk": "Не готово для PHI. Записи пацієнтів зберігаються на Base44, його позиція щодо BAA не підтверджена. Апка тримає дані пацієнтів у localStorage і логує записи повністю. Перенесення означає перебудову бекенду на інфраструктурі з BAA."
+  },
+  "rules": [
+    {
+      "id": "no-phi-in-browser-storage",
+      "status": "fail",
+      "finding": {
+        "en": "The intake form saves the whole patient object, date of birth included, to localStorage as a draft.",
+        "uk": "Форма анкети зберігає весь об'єкт пацієнта, включно з датою народження, у localStorage як чернетку."
+      },
+      "fix": {
+        "en": "Keep drafts in memory or on the server; clear nothing-but-ids from the browser on sign-out.",
+        "uk": "Тримати чернетки в пам'яті або на сервері; у браузері лишати тільки ідентифікатори й чистити їх при виході."
+      },
+      "effort": "S",
+      "evidence": [
+        {
+          "file": "src/pages/Intake.jsx",
+          "line": 48,
+          "note": "localStorage.setItem('draft', JSON.stringify(patient))"
+        }
+      ]
+    },
+    {
+      "id": "encryption-at-rest",
+      "status": "unknown",
+      "finding": {
+        "en": "Records are stored by Base44; the code shows no field-level encryption and nothing about Base44's storage encryption.",
+        "uk": "Записи зберігає Base44; у коді немає шифрування полів і нічого про шифрування сховища Base44."
+      },
+      "fix": {
+        "en": "Ask Base44 for its encryption-at-rest statement, or move the data to a database under your control and encrypt PHI fields.",
+        "uk": "Запросити в Base44 підтвердження шифрування на диску або перенести дані в базу під вашим контролем і шифрувати поля з PHI."
+      },
+      "effort": "L",
+      "evidence": [
+        {
+          "file": "src/api/entities.js",
+          "line": 3,
+          "note": "base44.entities.Patient"
+        }
+      ]
+    },
+    {
+      "id": "risk-analysis",
+      "status": "fail",
+      "finding": {
+        "en": "The client says no risk analysis has been done.",
+        "uk": "Клієнт каже, що аналізу ризиків не робили."
+      },
+      "fix": {
+        "en": "Run a written risk analysis of the app before more patients are added.",
+        "uk": "Провести письмовий аналіз ризиків застосунку, перш ніж додавати пацієнтів."
+      },
+      "effort": "M",
+      "evidence": [
+        {
+          "stated": "security",
+          "note": "no risk analysis yet"
+        }
+      ]
+    },
+    {
+      "id": "unique-user-id",
+      "status": "pass",
+      "finding": {
+        "en": "Sign-in goes through Base44 auth with one account per email.",
+        "uk": "Вхід через автентифікацію Base44, один акаунт на email."
+      },
+      "evidence": [
+        {
+          "file": "src/lib/auth.js",
+          "line": 12
+        }
+      ]
+    }
+  ],
+  "extra": [
+    {
+      "severity": "high",
+      "title": {
+        "en": "Patient notes are sent to an AI API",
+        "uk": "Нотатки пацієнтів надсилаються в AI API"
+      },
+      "finding": {
+        "en": "The summary button sends the full visit note to the LLM integration.",
+        "uk": "Кнопка підсумку надсилає повну нотатку візиту в LLM-інтеграцію."
+      },
+      "fix": {
+        "en": "Use a model provider under a BAA, or remove identifiers before sending.",
+        "uk": "Використати провайдера моделі з BAA або прибирати ідентифікатори перед відправкою."
+      },
+      "evidence": [
+        {
+          "file": "src/pages/Visit.jsx",
+          "line": 91
+        }
+      ]
+    }
+  ],
+  "vendors": [
+    {
+      "name": "Base44",
+      "purpose": {
+        "en": "Hosting, database, sign-in, file storage",
+        "uk": "Хостинг, база даних, вхід, файли"
+      },
+      "seesPhi": "yes",
+      "evidence": [
+        "src/api/base44Client.js:1"
+      ],
+      "baa": "unknown",
+      "note": {
+        "en": "Example only: what the vendor's own pages say about a BAA, or that they say nothing.",
+        "uk": "Лише приклад: що сторінки постачальника кажуть про BAA або що вони про це мовчать."
+      },
+      "action": {
+        "en": "Ask Base44 in writing; without a signed BAA, move PHI off the platform.",
+        "uk": "Запитати Base44 письмово; без підписаного BAA винести PHI з платформи."
+      }
+    },
+    {
+      "name": "Google Fonts",
+      "purpose": {
+        "en": "Web fonts",
+        "uk": "Веб-шрифти"
+      },
+      "seesPhi": "no",
+      "baa": "not-needed"
+    }
+  ],
+  "migration": [
+    {
+      "text": {
+        "en": "Rebuild data, sign-in and file storage on a HIPAA-eligible stack under a BAA.",
+        "uk": "Перебудувати дані, вхід і файли на HIPAA-сумісному стеку з BAA."
+      },
+      "effort": "L"
+    },
+    {
+      "text": {
+        "en": "Move existing patient records with a one-off export and import, outside any builder tool.",
+        "uk": "Перенести наявні записи пацієнтів разовим експортом та імпортом, поза будь-яким білдером."
+      },
+      "effort": "M"
+    }
+  ],
+  "context": [
+    {
+      "id": "purpose",
+      "answer": {
+        "en": "Patients fill in an intake form before a visit; staff review it and add visit notes.",
+        "uk": "Пацієнти заповнюють анкету перед візитом; персонал переглядає її й додає нотатки візиту."
+      },
+      "source": "brief",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "phase",
+      "choice": "pilot",
+      "answer": {
+        "en": "Pilot in two clinics.",
+        "uk": "Пілот у двох клініках."
+      },
+      "source": "user",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "realPhi",
+      "choice": "yes",
+      "answer": {
+        "en": "Yes, about 300 real patients since October.",
+        "uk": "Так, близько 300 реальних пацієнтів з жовтня."
+      },
+      "source": "client",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "security",
+      "answer": {
+        "en": "No risk analysis or training yet; the founder handles security.",
+        "uk": "Аналізу ризиків і навчання ще немає; безпекою займається засновник."
+      },
+      "source": "client",
+      "date": "2026-12-10"
+    },
+    {
+      "id": "users"
+    },
+    {
+      "id": "entity"
+    },
+    {
+      "id": "dataKinds"
+    },
+    {
+      "id": "volume"
+    },
+    {
+      "id": "systems"
+    },
+    {
+      "id": "platform"
+    },
+    {
+      "id": "baas"
+    },
+    {
+      "id": "offCode"
+    },
+    {
+      "id": "backups"
+    },
+    {
+      "id": "target"
+    },
+    {
+      "id": "deadline"
+    }
+  ]
+}

@@ -1,0 +1,352 @@
+{
+  "version": "2026-10-22",
+  "sources": [
+    {
+      "name": "45 CFR Part 164 Subpart C (Security Rule)",
+      "url": "https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-C"
+    },
+    {
+      "name": "45 CFR Part 164 Subpart E (Privacy Rule)",
+      "url": "https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-E"
+    },
+    {
+      "name": "45 CFR 164.400-414 (Breach Notification Rule)",
+      "url": "https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-D"
+    },
+    {
+      "name": "NIST SP 800-66r2",
+      "url": "https://csrc.nist.gov/pubs/sp/800/66/r2/final"
+    },
+    {
+      "name": "HHS proposed Security Rule update (NPRM, Jan 2025, not final)",
+      "url": "https://www.federalregister.gov/documents/2025/01/06/2024-30983/hipaa-security-rule-to-strengthen-the-cybersecurity-of-electronic-protected-health-information"
+    }
+  ],
+  "rules": [
+    {
+      "id": "access-default-deny",
+      "title": "Patient data needs a signed-in user",
+      "cfr": "164.312(a)(1)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "Only authorized people can reach ePHI. Access is denied by default; a route is public only when it carries no PHI.",
+      "lookFor": "A global guard or middleware, or a per-route check with a test that catches a forgotten one. In a hosted backend: entity permissions, row-level security or security rules that deny by default. List every route that answers without a session.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "access-rbac",
+      "title": "Access is limited by role",
+      "cfr": "164.308(a)(4)(ii)(B)",
+      "safeguard": "administrative",
+      "required": false,
+      "nist80066": "5.1.4 Information Access Management",
+      "summary": "Access is granted by role, so each person sees only what their job needs.",
+      "lookFor": "Role checks on the server, not only hidden buttons. Check that a record id from the URL is matched to the caller's clinic or patient list.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "unique-user-id",
+      "title": "Each person has their own account",
+      "cfr": "164.312(a)(2)(i)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "Actions are traceable to one person. No shared logins.",
+      "lookFor": "One account per person with a unique login. Look for shared, generic or seeded role accounts.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "emergency-access",
+      "title": "Emergency access procedure",
+      "cfr": "164.312(a)(2)(ii)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "A documented way to reach ePHI during an emergency (break-glass), with every use audited.",
+      "lookFor": "A break-glass path in the code, or a written procedure. Every use must be recorded.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "auto-logoff",
+      "title": "Idle sessions end within 15 minutes",
+      "cfr": "164.312(a)(2)(iii)",
+      "safeguard": "technical",
+      "required": false,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "An unattended screen does not stay signed in.",
+      "lookFor": "The idle limit on the server and in the browser. 15 minutes is this catalog's number; HIPAA names none.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "encryption-at-rest",
+      "title": "Stored patient data is encrypted",
+      "cfr": "164.312(a)(2)(iv)",
+      "safeguard": "technical",
+      "required": false,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "A database dump alone does not reveal patient data.",
+      "lookFor": "Field-level encryption of patient data, or encryption by the database or platform. Say which of the two the code shows.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "audit-controls",
+      "title": "Access to patient data is recorded",
+      "cfr": "164.312(b)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.2 Audit Controls",
+      "summary": "Who looked at or changed what, and when, is recorded for every request.",
+      "lookFor": "A log of reads as well as writes: who, which record, when. Look for patient-data routes the log misses and what happens when a log write fails.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "activity-review",
+      "title": "The activity log can be reviewed",
+      "cfr": "164.308(a)(1)(ii)(D)",
+      "safeguard": "administrative",
+      "required": true,
+      "nist80066": "5.1.1 Security Management Process",
+      "summary": "Audit records are regularly reviewed, so there must be a way to read them.",
+      "lookFor": "A screen, report or endpoint where someone can read the activity log.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "audit-integrity",
+      "title": "Audit records cannot be altered",
+      "cfr": "164.312(c)(1)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.3 Integrity",
+      "summary": "The trail of who did what cannot be edited by the application.",
+      "lookFor": "Whether the app or its database role can update or delete log rows.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "person-authentication",
+      "title": "Passwords are stored as slow hashes",
+      "cfr": "164.312(d)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.4 Person or Entity Authentication",
+      "summary": "The system verifies that a person is who they claim to be, and a leaked table does not leak passwords.",
+      "lookFor": "A slow password hash (scrypt, bcrypt, argon2) with a safe comparison, or a managed identity provider.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "password-policy",
+      "title": "Weak passwords are refused",
+      "cfr": "164.308(a)(5)(ii)(D)",
+      "safeguard": "administrative",
+      "required": false,
+      "nist80066": "5.1.5 Security Awareness and Training",
+      "summary": "Weak passwords are refused when accounts are created.",
+      "lookFor": "The minimum length, enforced on the server or by the identity provider. 12 is this catalog's number.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "mfa",
+      "title": "Multi-factor sign-in",
+      "cfr": "164.312(d) (MFA proposed in the 2025 NPRM)",
+      "safeguard": "technical",
+      "required": false,
+      "nist80066": "5.3.4 Person or Entity Authentication",
+      "summary": "A second factor on sign-in. Proposed as mandatory in the 2025 Security Rule update.",
+      "lookFor": "A second factor in the code or the identity provider, and for whom it is required.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "transmission-security",
+      "title": "Data travels only over TLS",
+      "cfr": "164.312(e)(1)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.5 Transmission Security",
+      "summary": "Nothing is sent in clear text outside the local machine.",
+      "lookFor": "TLS for the browser, between services and to the database; Secure, HttpOnly and SameSite cookies; no plain http:// addresses.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "security-headers",
+      "title": "Security headers on every response",
+      "cfr": "164.312(e)(2)(i)",
+      "safeguard": "technical",
+      "required": false,
+      "nist80066": "5.3.5 Transmission Security",
+      "summary": "HSTS, no sniffing, no framing, a strict content policy.",
+      "lookFor": "HSTS, nosniff, a framing rule and a content policy, set by the app, the proxy or the host.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "no-phi-in-logs",
+      "title": "No patient data in logs",
+      "cfr": "164.502(b), 164.312(b)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.2 Audit Controls",
+      "summary": "Logs are read by operators and copied to tools that are not covered by a BAA, so they never carry PHI.",
+      "lookFor": "Console and logger calls, error trackers and tracing: do they carry records, request bodies, names or raw error messages?",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "no-phi-in-urls",
+      "title": "No patient data in URLs",
+      "cfr": "164.502(b)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.5 Transmission Security",
+      "summary": "URLs end up in browser history, proxies and access logs.",
+      "lookFor": "Route and query parameters: names, emails, birth dates, record numbers or search text.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "no-phi-in-browser-storage",
+      "title": "No patient data stored in the browser",
+      "cfr": "164.312(a)(2)(iv)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "localStorage survives sign-out and is readable by any script on the page.",
+      "lookFor": "localStorage, sessionStorage, IndexedDB, service workers and saved query caches.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "no-error-leakage",
+      "title": "Errors never show internals",
+      "cfr": "164.312(c)(1)",
+      "safeguard": "technical",
+      "required": false,
+      "nist80066": "5.3.3 Integrity",
+      "summary": "Stack traces and SQL stay on the server.",
+      "lookFor": "What an unexpected error returns: a fixed message, or a stack trace, SQL or the vendor's text.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "synthetic-data-only",
+      "title": "Seed and test data are synthetic",
+      "cfr": "164.514(b)",
+      "safeguard": "administrative",
+      "required": true,
+      "nist80066": "5.1.4 Information Access Management",
+      "summary": "Previews and tests run on invented data only. Real PHI appears only in the customer's production.",
+      "lookFor": "Seeds, fixtures and tests: SSN-shaped values, real-looking people, real domains. Whether production can be seeded.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "secrets-not-committed",
+      "title": "No secrets in the code",
+      "cfr": "164.312(a)(1)",
+      "safeguard": "technical",
+      "required": true,
+      "nist80066": "5.3.1 Access Control",
+      "summary": "Keys and passwords come from the environment, never from the repository.",
+      "lookFor": "Key-shaped values in tracked files, real env files in the repository, gaps in .gitignore.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "risk-analysis",
+      "title": "Risk analysis",
+      "cfr": "164.308(a)(1)(ii)(A)",
+      "safeguard": "administrative",
+      "required": true,
+      "nist80066": "5.1.1 Security Management Process",
+      "summary": "The customer assesses risks to ePHI before go-live and on change.",
+      "lookFor": "Cannot be seen in code. A dated document owned by the organization.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "workforce-training",
+      "title": "Security awareness training",
+      "cfr": "164.308(a)(5)(i)",
+      "safeguard": "administrative",
+      "required": true,
+      "nist80066": "5.1.5 Security Awareness and Training",
+      "summary": "Everyone who uses the app is trained on security and privacy before they get access, and again every year.",
+      "lookFor": "Cannot be seen in code. A dated training record for everyone with access.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "contingency-backup",
+      "title": "Backups and disaster recovery",
+      "cfr": "164.308(a)(7)(ii)(A)",
+      "safeguard": "administrative",
+      "required": true,
+      "nist80066": "5.1.7 Contingency Plan",
+      "summary": "Exact copies of ePHI can be restored.",
+      "lookFor": "Backup settings in infrastructure code, and whether a restore was ever tested.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "business-associates",
+      "title": "BAAs with every vendor that touches PHI",
+      "cfr": "164.308(b)(1)",
+      "safeguard": "administrative",
+      "required": true,
+      "nist80066": "5.1.9 Business Associate Contracts",
+      "summary": "Hosting, email, monitoring and AI vendors that see PHI must sign a BAA.",
+      "lookFor": "A signed BAA with every vendor marked as receiving PHI in the vendor list.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "breach-notification",
+      "title": "Breach notification readiness",
+      "cfr": "164.404",
+      "safeguard": "breach",
+      "required": true,
+      "nist80066": "5.1.6 Security Incident Procedures",
+      "summary": "Affected individuals are notified within 60 days of discovering a breach; the audit log shows whose records were accessed.",
+      "lookFor": "A written incident procedure, and whether the activity log can show whose records were opened.",
+      "check": {
+        "type": "manual"
+      }
+    }
+  ]
+}

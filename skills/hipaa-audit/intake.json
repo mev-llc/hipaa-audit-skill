@@ -1,0 +1,42 @@
+{
+  "_comment": "The intake: what the audit must know about the app beyond its code. Every id appears once in audit.json context. feeds names what the answer decides: rule ids, vendors, migration, verdict.",
+  "groups": [
+    { "id": "app", "title": { "en": "The app", "uk": "Застосунок" } },
+    { "id": "data", "title": { "en": "Patient data", "uk": "Дані пацієнтів" } },
+    { "id": "vendors", "title": { "en": "Platform and vendors", "uk": "Платформа і постачальники" } },
+    { "id": "org", "title": { "en": "The organisation", "uk": "Організація" } },
+    { "id": "plan", "title": { "en": "The move", "uk": "Перенесення" } }
+  ],
+  "questions": [
+    { "id": "purpose", "group": "app", "feeds": ["scope"],
+      "q": { "en": "What does the app do, and what are its main flows?", "uk": "Що робить застосунок і які в нього основні сценарії?" } },
+    { "id": "phase", "group": "app", "feeds": ["verdict"], "choices": ["prototype", "pilot", "live", "unknown"],
+      "q": { "en": "Is it a prototype, a pilot with a few clinics, or live?", "uk": "Це прототип, пілот із кількома клініками чи вже робочий продукт?" } },
+    { "id": "realPhi", "group": "app", "feeds": ["verdict", "synthetic-data-only"], "choices": ["yes", "no", "unknown"],
+      "q": { "en": "Does it hold real patient data today?", "uk": "Чи є в ньому вже реальні дані пацієнтів?" } },
+    { "id": "users", "group": "app", "feeds": ["access-rbac", "unique-user-id", "mfa"],
+      "q": { "en": "Who signs in (patients, clinic staff, admins), and roughly how many of each?", "uk": "Хто входить у застосунок (пацієнти, персонал, адміни) і приблизно скільки кожних?" } },
+    { "id": "entity", "group": "app", "feeds": ["business-associates"], "choices": ["covered-entity", "business-associate", "unknown"],
+      "q": { "en": "Is the client a provider, clinic or health plan (covered entity), or a company serving them (business associate)?", "uk": "Клієнт — це надавач послуг, клініка чи страховик (covered entity) чи компанія, що їх обслуговує (business associate)?" } },
+    { "id": "dataKinds", "group": "data", "feeds": ["encryption-at-rest", "no-phi-in-logs", "vendors"],
+      "q": { "en": "Which health data does it collect: diagnoses, notes, medications, insurance, images, documents, payments?", "uk": "Які медичні дані він збирає: діагнози, нотатки, ліки, страховку, зображення, документи, платежі?" } },
+    { "id": "volume", "group": "data", "feeds": ["migration"],
+      "q": { "en": "How many patient records are there now, and is there history to migrate?", "uk": "Скільки зараз записів пацієнтів і чи є історія, яку треба перенести?" } },
+    { "id": "systems", "group": "data", "feeds": ["vendors", "migration"],
+      "q": { "en": "Does it connect to an EHR or other systems (Epic, Cerner, labs, pharmacies, billing)?", "uk": "Чи з'єднаний він з EHR чи іншими системами (Epic, Cerner, лабораторії, аптеки, білінг)?" } },
+    { "id": "platform", "group": "vendors", "feeds": ["vendors", "encryption-at-rest", "contingency-backup"],
+      "q": { "en": "What is it built and hosted on, and on which plan (for example Base44, Supabase or Firebase, and the tier)?", "uk": "На чому він зроблений і де розміщений, на якому тарифі (наприклад, Base44, Supabase чи Firebase і який план)?" } },
+    { "id": "baas", "group": "vendors", "feeds": ["business-associates", "vendors"],
+      "q": { "en": "Which BAAs are already signed, and with whom?", "uk": "Які BAA вже підписані і з ким?" } },
+    { "id": "offCode", "group": "vendors", "feeds": ["vendors", "no-phi-in-logs"],
+      "q": { "en": "Which tools outside the app touch patient data: Zapier or Make, email marketing, Google Forms or Sheets, CSV exports, support chat, AI tools staff paste into?", "uk": "Які інструменти поза застосунком мають доступ до даних пацієнтів: Zapier чи Make, email-розсилки, Google Forms чи Sheets, експорти CSV, чат підтримки, AI-інструменти, куди персонал вставляє дані?" } },
+    { "id": "security", "group": "org", "feeds": ["risk-analysis", "workforce-training", "breach-notification", "emergency-access"],
+      "q": { "en": "Who is responsible for security and privacy, and which of these exist: a risk analysis, staff training, a breach procedure, an emergency access procedure?", "uk": "Хто відповідає за безпеку і приватність і що з цього вже є: аналіз ризиків, навчання персоналу, процедура на випадок витоку, процедура екстреного доступу?" } },
+    { "id": "backups", "group": "org", "feeds": ["contingency-backup"],
+      "q": { "en": "How are backups made and has a restore ever been tested?", "uk": "Як робляться резервні копії і чи перевіряли колись відновлення?" } },
+    { "id": "target", "group": "plan", "feeds": ["migration"],
+      "q": { "en": "Where should it run after the move: your own cloud (which), another platform, or no preference?", "uk": "Де він має працювати після перенесення: у власній хмарі (якій), на іншій платформі чи без різниці?" } },
+    { "id": "deadline", "group": "plan", "feeds": ["migration", "verdict"],
+      "q": { "en": "Is there a deadline or event driving this (a contract, a clinic launch, an audit)?", "uk": "Чи є дедлайн або подія, що це підганяє (контракт, запуск у клініці, перевірка)?" } }
+  ]
+}
