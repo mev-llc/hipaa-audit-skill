@@ -1,6 +1,6 @@
 ---
 name: hipaa-audit
-description: Audit an existing healthcare app's code against a catalog of 25 controls (drawn from the Security, Privacy and Breach Notification Rules), check every third-party service it uses for a BAA, and publish a bilingual (EN/UK) report page with evidence, gaps, fixes and migration scope. Use when someone asks to assess, audit or gap-check an app for HIPAA, to scope a migration of a vibe-coded app (Base44, Lovable, Bolt, Replit, Firebase, Supabase) to a HIPAA-compliant setup, or asks "is this app HIPAA compliant", "які HIPAA гепи в цій апці", "перевір апку на HIPAA", even if they don't name the skill.
+description: Audit an existing healthcare app's code against a catalog of 46 controls (drawn from the Security, Privacy and Breach Notification Rules), check every third-party service it uses for a BAA, and publish a bilingual (EN/UK) report page with evidence, gaps, fixes and migration scope. Use when someone asks to assess, audit or gap-check an app for HIPAA, to scope a migration of a vibe-coded app (Base44, Lovable, Bolt, Replit, Firebase, Supabase) to a HIPAA-compliant setup, or asks "is this app HIPAA compliant", "які HIPAA гепи в цій апці", "перевір апку на HIPAA", even if they don't name the skill.
 ---
 
 # HIPAA audit of an existing app
@@ -61,8 +61,15 @@ as the code does. So the audit starts with the full context, and the code is rea
    they disagree ("we encrypt everything" but the schema stores plain text), the code decides the status and the
    finding names the contradiction.
 
+An answer that settles only a part of a question keeps the rest in `open` (`{ en, uk }`, the part still to ask): the
+page then shows the answer and still puts the rest on the client questionnaire.
+
 When the client sends answers later, run the audit again with them: the same intake ids, `source: "client"`, the new
-date; the page shows what came from whom.
+date; the page shows what came from whom. Every run is a new version (step 5).
+
+**Two deployments of one app** (a live old build and the one being prepared): audit one, name the other in
+`app.otherDeployment` (`{ en, uk }`, two or three words: it is a label), and mark vendors and extra findings that exist only there `deployment: "other"`.
+They are shown with that label and do not decide the verdict.
 
 ### 1. Scope
 
@@ -85,9 +92,16 @@ backups, its audit log) are `unknown` with "ask the vendor / check the plan", un
 Find where PHI lives: models, entities, tables, forms and fields that hold names, dates of birth, contact details,
 diagnoses, notes, insurance, images. List them once; later checks refer to them.
 
+Then list **who** signs in (each role, and staff of the vendor or the platform) and **where PHI can leave**: API responses
+(compare them with the screen: the response often holds more), addresses, browser storage and the rendered page, logs and
+telemetry, emails, texts and notifications, files and exports, internal services, jobs and webhooks. Ask of each role on
+each surface: with a hand-made request instead of the screen, what could this person get that they should not? Record each surface
+in `audit.json` `coverage` as `reviewed`, `partly` or `not-reviewed`, with a `note` on what is missing. The page shows it,
+so a reader never takes silence for a pass.
+
 ### 2. The rules
 
-Go through every rule in `rules.json`, all 25, in order. For each, judge the **intent** in `summary` and `cfr`, on this
+Go through every rule in `rules.json`, in order. For each, judge the **intent** in `summary` and `cfr`, on this
 app's stack. `lookFor` says where the control usually shows; it is a hint, not the test (an app on a hosted backend has no
 server code to read; ask whether its entity permissions deny by default instead).
 
@@ -99,17 +113,50 @@ Statuses:
   encryption, the BaaS's own audit log); say where and what to ask. A control split between code and hosting is `fail`
   or `partial` when the code part falls short, else `unknown`, with the finding saying the code part is fine.
 - `ask`: a `manual` rule (`check.type` in `rules.json`) that the code cannot show: risk analysis, training, backups,
-  BAAs as paperwork, breach procedure, emergency access. A question for the client, worded so they can answer it.
-  Two manual rules have code: `mfa` is `pass` when the code has a second factor, else `fail`; `emergency-access` is
-  `pass` when the code has a break-glass path, else `ask`.
+  BAAs as paperwork, breach procedure, emergency access, written policies, the incident plan. A question for the client, worded so they can answer it.
+  Some manual rules have code: `mfa` is `pass` when a second factor is required and the app or the identity provider
+  enforces it, `partial` when it is configured but optional or not checked, else `fail`; `emergency-access` is `pass` when
+  the code has a break-glass path, else `ask`; `contingency-backup` is judged on infrastructure code when there is some;
+  `disclosure-permission` is `fail` when the code uses patient or family contacts for marketing or reviews with no stored
+  permission, else `ask`.
+
+Infrastructure code that nobody has shown to be applied proves the plan, not the control: `partial` when the template
+itself falls short, else `unknown`, with the finding naming what to look at in the live account.
 
 For each rule write `finding` (what you saw, one or two sentences), `fix` (what has to change, one or two sentences;
 the question itself for `ask`; none for `pass`), `effort` (`S` under a day, `M` days, `L` a week or more; none for
 `pass` and `ask`) and `evidence`. Name files relative to the audited root.
 
+Two optional fields say more about a rule:
+- `severity` (`high`, `medium`, `low`; not for `pass` and `ask`): how bad the finding is, whatever the status. Set it when the
+  status hides it, such as a PHI leak inside a `partial`; the page lists `high` gaps first. It does not change the verdict.
+- `liveCheck`: `{ "state" }`, where `seen` means someone tried the control in a running environment (add `where` and `note`,
+  both `{ en, uk }`, for the environment and what was seen, and `date`), `code-only` means it was only read in code, and
+  `not-checked` means neither. Reading code, tests or infrastructure templates is never `seen`.
+
 Look beyond the catalog only for things a HIPAA reviewer would flag and no rule covers (PHI sent to an analytics or AI
 service, a public storage bucket, an admin page without a role check). Put them in `extra` with a `severity`
-(`high`, `medium`, `low`), a `finding`, a `fix` and evidence, at most 8.
+(`high`, `medium`, `low`), a `finding`, a `fix` and evidence, at most 15. Report one cause once, with
+the full list of places where it shows.
+
+Severity means the same everywhere:
+- `high`: PHI reaches somebody who has no right to it, or a stranger, or there is a working way to gain such access; or PHI
+  can be changed or lost without a trace.
+- `medium`: one more mistake, a stolen credential or a rare condition has to happen first; or a record of access is missing.
+- `low`: no PHI is exposed; the finding helps an attacker, weakens a second barrier or makes a later mistake easier.
+
+When you can read the project's tracker, look for a ticket for every gap and set `tracked`: a list of
+`{ "key", "title", "url" }`, or an empty list when the search found none. Leave the field out when you could not look.
+Read the ticket, not only its title: `"covers": "full"` or `"part"` on an entry says how much of the finding it closes, and
+`part` needs `left` (`{ en, uk }`), a short note on what the ticket leaves open.
+
+**Verify before you write.** Read the code path of every `fail`, `pass` and `high` finding again from the entry point,
+trying to refute it: a check higher up, a caller that never sends the value, a build that leaves the file out. Drop a
+claim when you would not defend it to the team that wrote the code. Record a dropped claim that somebody could raise again in `claims`: `{ "claim",
+"result", "reason", "rule", "evidence" }`, with `result` `refuted` or `unsure`; `rule` (a rule id) and `evidence` are
+optional. An `unsure` claim is not cleared: its `reason` says what would settle it. Reading cannot prove how the app
+behaves: recommend a live check of the access findings with one synthetic account per role, in a test environment and
+never in production, and say that it was not done, unless `liveCheck` records it.
 
 On a large codebase (over about 300 source files) split the rules into three groups (technical access and audit;
 data handling: encryption, logs, URLs, browser, errors, secrets, seed data; manual and administrative) and give each to
@@ -146,6 +193,10 @@ Put the page in `baaSource.url` and today's date in `baaSource.checked`. A third
 is all you found, `baa` stays `unknown` and the note says what it claimed. In `action` say what to do: sign it on plan
 X, configure it to keep PHI out (scrubbing, no session replay on record pages), or replace it.
 
+Offered is not signed. For every `yes` and `maybe` vendor also set `signed`: `yes` with `signedSource` (the document or
+the person who said so), `no`, or `unknown`. When the customer holds the contract, not the app's owner (the mailbox a
+clinic reads its mail in), set `contract: "customer"`.
+
 ### 4. Verdict and migration scope
 
 `realPhi` answered `yes` makes the page say the gaps are live exposure; write the summary and the migration order with
@@ -153,8 +204,8 @@ that urgency (stop the bleeding first: BAAs or moving PHI off a vendor without o
 
 `verdict` follows from the findings, and `render.mjs` refuses a file where it does not:
 - `not-ready`: a rule with `required: true` in `rules.json` is `fail`, or a `seesPhi: yes` vendor has any `baa` but
-  `available` (`unknown` is not a BAA).
-- `gaps`: otherwise, when any rule is `fail`, `partial` or `unknown`, a `maybe` vendor has no BAA available, or an
+  `available` (`unknown` is not a BAA), unless the customer holds that contract.
+- `gaps`: otherwise, when any rule is `fail`, `partial` or `unknown`, a `yes` or `maybe` vendor has no signed BAA, or an
   `extra` finding is `high`.
 - `ready-to-confirm`: otherwise; only `ask` items remain. `summary`: three or four sentences, the decision first, for a reader who stops there.
 
@@ -169,18 +220,30 @@ Write `audit.json` in your scratchpad (never inside the audited repo) in the sha
 the reader sees is `{ "en": "...", "uk": "..." }`: English first, Ukrainian a faithful translation. Rule titles and CFR
 references come from `rules.json`; do not repeat them.
 
+**Versions.** Every report has `app.version` (1 for the first), `app.at` (the time with its offset, from `date`) and
+`catalog` (the `version` of `rules.json` used). Keep every `audit.json`; each version is its own artifact, so a link that
+somebody was given keeps showing what they read. `versions` lists the other reports: `{ "version", "at", "commit",
+"verdict", "url" }`. For a new version:
+1. Start from the previous `audit.json`, but judge every rule again on today's commit. Keep its `claims`: do not raise a
+   `refuted` one again unless the code or the fact behind its reason changed, and try to settle each `unsure` one. A `liveCheck`
+   that is `seen` keeps its old date; set it back to `code-only` when the code of that control changed since.
+2. Render with the previous file as the third argument: the page then says what changed and which controls are new.
+3. After publishing, add the new report to `versions` of each earlier `audit.json`, render it again and republish it over
+   its own artifact, so that it links forward. Change nothing else there. An old file keeps its own `catalog`, so rules
+   added later are not asked of it.
+
 Render and publish:
 
 ```bash
-node <this skill's folder>/render.mjs <scratchpad>/audit.json <scratchpad>/hipaa-audit.html
+node <this skill's folder>/render.mjs <scratchpad>/audit.json <scratchpad>/hipaa-audit.html [<previous audit.json>]
 ```
 
 The script refuses a findings file that misses a rule or uses an unknown status; fix the file and run it again. Then
-publish `hipaa-audit.html` as an artifact (publish_files, title "HIPAA audit: <app name>", icon `shield`). Where no
+publish `hipaa-audit.html` as an artifact (publish_files, title "HIPAA audit: <app name>, version <n>", icon `shield`). Where no
 artifact tool is available, give the user the file's full path.
 
 ### 6. Reply
 
 In the user's language: the verdict, how many intake questions are still open (they are on the page, ready to copy for
-the client), the count of failing and unknown rules, the vendors without a BAA, the three most
+the client), what changed since the previous version, the count of failing and unknown rules, the vendors without a BAA, the three most
 expensive gaps, and the link. Mention that `ask` items need the client's answers before the picture is complete.

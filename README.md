@@ -1,6 +1,6 @@
 # HIPAA audit skill for Claude Code
 
-Point it at the code of a healthcare app. It checks 25 controls from the HIPAA Security, Privacy and Breach Notification Rules, looks up whether each vendor signs a BAA, and builds a report page in English and Ukrainian.
+Point it at the code of a healthcare app. It checks 46 controls from the HIPAA Security, Privacy and Breach Notification Rules, looks up whether each vendor signs a BAA, and builds a report page in English and Ukrainian.
 
 ![The report for a made-up app](examples/report.png)
 
@@ -9,9 +9,10 @@ Point it at the code of a healthcare app. It checks 25 controls from the HIPAA S
 ## What the report holds
 
 - A verdict and a scorecard: passes, partial, fails, unknown, or a question for the client.
-- For each control: what was found, the file and line, the fix and its size.
+- For each control: what was found, the file and line, the fix and its size, how bad it is, and whether it was seen in a running app or only read in code.
+- What was reviewed and what was not, and the tickets that already cover a gap.
 - Every outside service, whether it can receive patient data, and its BAA position with a link to the vendor's page.
-- The work left, in order.
+- The work left, in order, and what changed since the previous version of the report.
 
 The report in the picture is for an app that does not exist: [`examples/report.html`](examples/report.html).
 
@@ -47,7 +48,7 @@ It first asks about things the code cannot show: real patients, signed BAAs, bac
 | File | What it holds |
 |---|---|
 | `skills/hipaa-audit/SKILL.md` | the steps |
-| `skills/hipaa-audit/rules.json` | the 25 controls |
+| `skills/hipaa-audit/rules.json` | the 46 controls |
 | `skills/hipaa-audit/intake.json` | the questions asked first |
 | `skills/hipaa-audit/render.mjs` | checks the findings and builds the page |
 

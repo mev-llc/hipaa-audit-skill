@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Renders a HIPAA audit (audit.json, written by the hipaa-audit skill) into one self-contained bilingual HTML page.
-//   node render.mjs <audit.json> <out.html>
+//   node render.mjs <audit.json> <out.html> [<audit.json of the previous version>]
 // Plain Node, no dependencies. Exits 1 with a list of problems when the findings file is incomplete.
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -13,16 +13,28 @@ const SEES = ['yes', 'maybe', 'no'];
 const SEVERITY = ['high', 'medium', 'low'];
 const EFFORT = ['S', 'M', 'L'];
 const SOURCES = ['brief', 'user', 'client', 'code'];
+const SIGNED = ['yes', 'no', 'unknown'];
+const COVERAGE = ['reviewed', 'partly', 'not-reviewed'];
+const COVERS = ['full', 'part'];
+const LIVE = ['seen', 'code-only', 'not-checked'];
+const CLAIM = ['refuted', 'unsure'];
+
+// An audit made with an older catalog is judged by the rules that existed then.
+export const rulesFor = (audit, catalog) => catalog.rules.filter((r) => !r.since || r.since <= (audit.catalog ?? catalog.version));
+const inScope = (x) => x.deployment !== 'other';
+// Files made before `signed` existed are judged on what the vendor offers.
+const covered = (v) => v.baa === 'available' && (v.signed === undefined || v.signed === 'yes');
 
 // The verdict follows from the findings; the validator refuses a file whose verdict says otherwise.
 export function expectedVerdict(audit, catalog) {
-  const req = new Set(catalog.rules.filter((r) => r.required).map((r) => r.id));
-  const rs = audit.rules ?? [], vs = audit.vendors ?? [];
-  if (rs.some((r) => r.status === 'fail' && req.has(r.id)) || vs.some((v) => v.seesPhi === 'yes' && v.baa !== 'available'))
+  const req = new Set(rulesFor(audit, catalog).filter((r) => r.required).map((r) => r.id));
+  const rs = audit.rules ?? [], vs = (audit.vendors ?? []).filter(inScope);
+  if (rs.some((r) => r.status === 'fail' && req.has(r.id)) ||
+      vs.some((v) => v.seesPhi === 'yes' && v.contract !== 'customer' && v.baa !== 'available'))
     return 'not-ready';
   if (rs.some((r) => ['fail', 'partial', 'unknown'].includes(r.status)) ||
-      vs.some((v) => v.seesPhi === 'maybe' && v.baa !== 'available') ||
-      (audit.extra ?? []).some((x) => x.severity === 'high'))
+      vs.some((v) => v.seesPhi !== 'no' && !covered(v)) ||
+      (audit.extra ?? []).some((x) => inScope(x) && x.severity === 'high'))
     return 'gaps';
   return 'ready-to-confirm';
 }
@@ -47,6 +59,7 @@ export function validate(audit, catalog, titles, intake) {
     ctx.set(c.id, c);
     const q = qs.get(c.id);
     if (c.answer === undefined && c.choice === undefined) continue; // still open: goes to the client questionnaire
+    text(c.open, `${w}.open`, true);
     text(c.answer, `${w}.answer`);
     if (q.choices) oneOf(c.choice, q.choices, `${w}.choice`);
     else if (c.choice !== undefined) errs.push(`${w}: this question has no choices`);
@@ -61,17 +74,67 @@ export function validate(audit, catalog, titles, intake) {
         errs.push(`${where}.evidence[${j}]: needs "file" (with "line"), "searched" (the pattern that found nothing) or "stated" (an answered intake id)`);
       else if (typeof e.stated === 'string' && !answered(e.stated))
         errs.push(`${where}.evidence[${j}]: stated "${e.stated}" is not an answered intake question`);
+      if (e?.note !== undefined && typeof e.note !== 'string') text(e.note, `${where}.evidence[${j}].note`);
     }
     return (list ?? []).filter((e) => e && (e.file || e.searched || (e.stated && answered(e.stated))));
   };
   if (!audit.app?.name) errs.push('app.name is missing');
   if (!audit.app?.date) errs.push('app.date is missing');
   text(audit.app?.stack, 'app.stack');
+  if (!Number.isInteger(audit.app?.version) || audit.app.version < 1) errs.push('app.version: needs a whole number, 1 for the first report');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(audit.app?.at ?? '')) errs.push('app.at: needs the time of the audit with its offset, like 2026-12-29T12:40+02:00');
+  text(audit.app?.otherDeployment, 'app.otherDeployment', true);
+  const versions = new Set([audit.app?.version]);
+  for (const [i, v] of (audit.versions ?? []).entries()) {
+    const w = `versions[${i}]`;
+    if (!Number.isInteger(v.version) || versions.has(v.version)) errs.push(`${w}: version must be a whole number that no other entry uses`);
+    versions.add(v.version);
+    if (!v.at) errs.push(`${w}: at is missing`);
+    if (!/^https:\/\/[^\s/]+\.[^\s/]+/.test(v.url ?? '')) errs.push(`${w}: url must be an https link to that report`);
+    oneOf(v.verdict, VERDICTS, `${w}.verdict`);
+  }
+  for (const [i, x] of (audit.coverage ?? []).entries()) {
+    text(x.surface, `coverage[${i}].surface`);
+    oneOf(x.state, COVERAGE, `coverage[${i}].state`);
+    text(x.note, `coverage[${i}].note`, x.state === 'reviewed');
+  }
+  const tracked = (x, where) => {
+    if (x.tracked === undefined) return;
+    if (!Array.isArray(x.tracked)) return errs.push(`${where}.tracked: needs a list; an empty one means no ticket was found`);
+    for (const [j, k] of x.tracked.entries()) {
+      if (!k?.key || !k?.title || !/^https:\/\//.test(k?.url ?? '')) errs.push(`${where}.tracked: each ticket needs key, title and an https url`);
+      if (k?.covers !== undefined) oneOf(k.covers, COVERS, `${where}.tracked[${j}].covers`);
+      if (k?.covers === 'part') text(k.left, `${where}.tracked[${j}].left`);
+      else if (k?.left !== undefined) errs.push(`${where}.tracked[${j}]: left (what the ticket does not cover) needs covers "part"`);
+    }
+  };
+  const deployment = (x, where) => {
+    if (x.deployment === undefined) return;
+    oneOf(x.deployment, ['audited', 'other'], `${where}.deployment`);
+    if (x.deployment === 'other' && !audit.app?.otherDeployment) errs.push(`${where}: app.otherDeployment must name the other deployment`);
+  };
+  const liveCheck = (r, where, ev) => {
+    const c = r.liveCheck;
+    if (c === undefined) return;
+    const at = `${where}.liveCheck`;
+    oneOf(c?.state, LIVE, `${at}.state`);
+    if (c?.state === 'seen') {
+      text(c.where, `${at}.where`);
+      text(c.note, `${at}.note`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(c.date ?? '')) errs.push(`${at}: date (YYYY-MM-DD) is missing`);
+      if (['unknown', 'ask'].includes(r.status)) errs.push(`${at}: a control seen in a running environment is judged pass, partial or fail, not "${r.status}"`);
+    } else {
+      text(c?.note, `${at}.note`, true);
+      if (c?.where !== undefined || c?.date !== undefined) errs.push(`${at}: where and date belong only to state "seen"; reading code is not a live check`);
+      if (c?.state === 'code-only' && !ev.some((e) => e.file || e.searched)) errs.push(`${at}: "code-only" needs evidence from the code (file or searched)`);
+    }
+  };
   oneOf(audit.verdict, VERDICTS, 'verdict');
   text(audit.summary, 'summary');
 
-  const ids = catalog.rules.map((r) => r.id);
-  const manual = new Set(catalog.rules.filter((r) => r.check?.type === 'manual').map((r) => r.id));
+  const active = rulesFor(audit, catalog);
+  const ids = active.map((r) => r.id);
+  const manual = new Set(active.filter((r) => r.check?.type === 'manual').map((r) => r.id));
   for (const id of ids) if (!titles?.[id]?.en || !titles?.[id]?.uk) errs.push(`titles.json has no en/uk title for ${id}`);
   const seen = new Map();
   for (const [i, r] of (audit.rules ?? []).entries()) {
@@ -87,7 +150,13 @@ export function validate(audit, catalog, titles, intake) {
       text(r.fix, `${w}.fix`);
       if (r.status !== 'ask') oneOf(r.effort, EFFORT, `${w}.effort`);
     }
+    if (r.severity !== undefined) {
+      oneOf(r.severity, SEVERITY, `${w}.severity`);
+      if (['pass', 'ask'].includes(r.status)) errs.push(`${w}: a "${r.status}" has no severity`);
+    }
+    tracked(r, w);
     const ev = evidence(r.evidence, w);
+    liveCheck(r, w, ev);
     if (['pass', 'partial', 'fail'].includes(r.status) && !ev.length)
       errs.push(`${w}: a ${r.status} needs evidence: a file and line, or the pattern searched`);
     if (r.status === 'pass' && manual.has(r.id) && !ev.some((e) => e.file || e.stated))
@@ -102,7 +171,17 @@ export function validate(audit, catalog, titles, intake) {
     text(x.finding, `extra[${i}].finding`);
     text(x.fix, `extra[${i}].fix`);
     oneOf(x.severity, SEVERITY, `extra[${i}].severity`);
+    tracked(x, `extra[${i}]`);
+    deployment(x, `extra[${i}]`);
     if (!evidence(x.evidence, `extra[${i}]`).length) errs.push(`extra[${i}]: needs evidence`);
+  }
+  for (const [i, c] of (audit.claims ?? []).entries()) {
+    const w = `claims[${i}]`;
+    text(c.claim, `${w}.claim`);
+    oneOf(c.result, CLAIM, `${w}.result`);
+    text(c.reason, `${w}.reason`);
+    if (c.rule !== undefined && !ids.includes(c.rule)) errs.push(`${w}: "${c.rule}" is not a rule in rules.json`);
+    evidence(c.evidence, w);
   }
   for (const [i, v] of (audit.vendors ?? []).entries()) {
     const w = `vendors[${i}] (${v.name})`;
@@ -110,6 +189,10 @@ export function validate(audit, catalog, titles, intake) {
     text(v.purpose, `${w}.purpose`);
     oneOf(v.seesPhi, SEES, `${w}.seesPhi`);
     oneOf(v.baa, BAA, `${w}.baa`);
+    deployment(v, w);
+    if (v.seesPhi !== 'no' && (v.signed !== undefined || (audit.catalog ?? catalog.version) >= '2026-12-29')) oneOf(v.signed, SIGNED, `${w}.signed`);
+    if (v.signed === 'yes' && !v.signedSource) errs.push(`${w}: signed "yes" needs signedSource: who said so or which document shows it`);
+    if (v.contract !== undefined) oneOf(v.contract, ['us', 'customer'], `${w}.contract`);
     if (v.seesPhi !== 'no' && v.baa === 'not-needed') errs.push(`${w}: not-needed is only for seesPhi "no"`);
     const url = v.baaSource?.url ?? '';
     if (url && !/^https:\/\/[^\s/]+\.[^\s/]+/.test(url)) errs.push(`${w}: baaSource.url "${url}" is not an https URL`);
@@ -130,9 +213,20 @@ export function validate(audit, catalog, titles, intake) {
   return errs;
 }
 
-export function render(audit, catalog, titles, intake) {
-  const rules = catalog.rules.map((r) => ({ id: r.id, cfr: r.cfr, safeguard: r.safeguard, title: titles[r.id] }));
-  const data = JSON.stringify({ audit, rules, intake }).replace(/</g, '\\u003c');
+// What moved since the previous version. A rule the previous catalog did not have is new, not worse.
+export function changes(audit, previous) {
+  if (!previous) return null;
+  const was = new Map((previous.rules ?? []).map((r) => [r.id, r.status]));
+  return {
+    version: previous.app.version,
+    moved: audit.rules.filter((r) => was.has(r.id) && was.get(r.id) !== r.status).map((r) => ({ id: r.id, from: was.get(r.id), to: r.status })),
+    added: audit.rules.filter((r) => !was.has(r.id)).map((r) => r.id),
+  };
+}
+
+export function render(audit, catalog, titles, intake, previous) {
+  const rules = rulesFor(audit, catalog).map((r) => ({ id: r.id, cfr: r.cfr, safeguard: r.safeguard, title: titles[r.id] }));
+  const data = JSON.stringify({ audit, rules, intake, changes: changes(audit, previous) }).replace(/</g, '\\u003c');
   const title = `HIPAA audit: ${audit.app.name}`.replace(/[<>&"]/g, '');
   return PAGE.replace('__TITLE__', () => title).replace('__DATA__', () => data);
 }
@@ -140,13 +234,13 @@ export function render(audit, catalog, titles, intake) {
 const PAGE = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__TITLE__</title>
-<meta name="claude:search" content="A HIPAA gap assessment of an existing healthcare app: a scorecard of 25 controls from the HIPAA Security, Privacy and Breach Notification Rules, each with code evidence, the fix and its effort, plus third-party vendors and whether they sign a BAA, and the work a migration needs. Newspaper-style report in English with a Ukrainian toggle. Also called a compliance audit or readiness report.">
+<meta name="claude:search" content="A HIPAA gap assessment of an existing healthcare app: a scorecard of controls from the HIPAA Security, Privacy and Breach Notification Rules, each with code evidence, the fix and its effort, plus third-party vendors and whether they sign a BAA, and the work a migration needs. Newspaper-style report in English with a Ukrainian toggle. Also called a compliance audit or readiness report.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: an inspector's report, calm and exact; the verdict first, evidence under every claim.
    IDEA: the printed audit scorecard a compliance officer pins to the wall, one box per control.
-   PICTURE: the 25-control scorecard grouped by safeguard, each box filled by its status, with the tally bar.
+   PICTURE: the control scorecard grouped by safeguard, each box filled by its status, with the tally bar.
    COLOUR and TYPE: white, ink, one red for failures, slate for passes, pale panels; Source Serif 4 heads, Inter text.
    LAYOUT: red tab, verdict headline full width, scorecard band, then gaps, questions, vendors, migration, method. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e8edf0);--mute:light-dark(#5b6670,#9aa7b0);
@@ -160,7 +254,7 @@ h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:
 h1{font-size:clamp(30px,4.4vw,48px);max-width:24ch}h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:6px}h3{font-size:19px}
 .tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:6px 12px;margin-bottom:18px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.meta{color:var(--mute);font-size:14px;margin-top:12px}.lead{font-size:18px;max-width:68ch;margin:16px 0 0}
+.ver{margin:18px 0 0;font-size:16px}.ver a,#changes a,.item p a,.trk a{color:var(--slate)}.trk{margin:0 0 8px;padding-left:18px}#changes li,#method li{margin:6px 0}.meta{color:var(--mute);font-size:14px;margin-top:12px}.lead{font-size:18px;max-width:68ch;margin:16px 0 0}
 .lang{display:flex;border:1px solid var(--rule)}.lang button{font:600 14px Inter,sans-serif;min-width:48px;min-height:44px;border:0;background:none;color:var(--ink);cursor:pointer}
 .lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
 nav.scroll{display:flex;gap:18px;border-block:1px solid var(--rule);padding:10px max(5vw,16px);white-space:nowrap;font-size:14px}
@@ -207,30 +301,40 @@ pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px}
 const D=JSON.parse(document.getElementById('data').textContent);
 const A=D.audit,R=Object.fromEntries(D.rules.map(r=>[r.id,r]));
 const T={
-en:{tab:'HIPAA gap assessment',commit:'commit',stack:'Stack',score:'Scorecard',scoreSub:'25 controls from the HIPAA Security, Privacy and Breach Notification Rules. Click a box for the evidence.',
-gaps:'Gaps to fix',gapsSub:'Failing controls first, then partial ones.',searched:'searched for',vtally:(a,b)=>a+' of '+b+' vendors that can receive PHI have no confirmed BAA.',nomatch:'no matches',via:'via',unk:'Not visible in the code',unkSub:'Controls that live outside the code we read: the hosting platform, database settings or cloud console.',
+en:{tab:'HIPAA gap assessment',commit:'commit',stack:'Stack',score:'Scorecard',scoreSub:n=>n+' controls from the HIPAA Security, Privacy and Breach Notification Rules. Click a box for the evidence.',
+gaps:'Gaps to fix',gapsSub:'Failing controls first, then partial ones.',gapsSev:'High severity first, low severity last; at the same severity, failing controls come before partial ones.',searched:'searched for',vtally:(a,b)=>a+' of '+b+' vendors that can receive PHI have no confirmed BAA.',nomatch:'no matches',via:'via',unk:'Not visible in the code',unkSub:'Controls that live outside the code we read: the hosting platform, database settings or cloud console.',
 ask:'Questions for the client',askSub:'What the code cannot show and nobody has answered yet. Copy the list and send it; the answers go into the next run of this audit.',copy:'Copy the questions',copied:'Copied',about:'About the app',aboutSub:'What we know beyond the code, and where it came from.',src:{brief:'brief',user:'from us',client:'client',code:'from the code'},stated:'stated',urgent:'Real patient data is in the app today, so these gaps are live exposure, not a plan.',openQ:'Open questions about the app',ruleQ:'Controls to confirm',pass:'In place',passSub:'Controls the code shows in place.',
 extra:'Other findings',vend:'Vendors and BAAs',vendSub:'Every outside service the app talks to, whether it can receive PHI, and whether the vendor signs a Business Associate Agreement.',
 mig:'Migration scope',method:'Method and limits',
 st:{fail:'Fails',partial:'Partial',unknown:'Unknown',ask:'Ask client',pass:'Passes'},
-sg:{technical:'Technical safeguards',administrative:'Administrative safeguards',breach:'Breach notification'},
+sg:{technical:'Technical safeguards',administrative:'Administrative safeguards',physical:'Physical safeguards',privacy:'Privacy Rule',breach:'Breach notification'},
+ver:'Version',vers:'All versions',prev:'Previous',next:'Next',thisv:'this report',vth:['Version','Date','Commit','Verdict','Report'],chg:'What changed since version',chgNone:'No control changed its status.',chgNew:'New controls in this version',cov:'What was covered',covst:{reviewed:'Reviewed',partly:'Partly','not-reviewed':'Not reviewed'},planned:'Planned',unplanned:'No ticket found',signed:{yes:'Signed',no:'Not signed',unknown:'Signature not confirmed'},cust:'The customer holds this contract',left:'still open',
 v:{'not-ready':'Not ready','gaps':'Gaps remain','ready-to-confirm':'Ready to confirm'},
 finding:'Finding',fix:'Fix',effort:'Effort',ev:'Evidence',
-E:{S:'S · under a day',M:'M · days',L:'L · a week or more'},sev:{high:'High',medium:'Medium',low:'Low'},
+E:{S:'S · under a day',M:'M · days',L:'L · a week or more'},sev:{high:'High',medium:'Medium',low:'Low'},rsev:{high:'High severity',medium:'Medium severity',low:'Low severity'},
+covers:{full:'covers the whole finding',part:'covers only a part. Still to do'},
+live:{seen:'Checked live','code-only':'Read in code, not seen running','not-checked':'Not checked',none:'Not recorded'},liveL:'Live check',
+liveFine:'Only controls marked “Checked live” were tried in a running environment, the one named beside them. All others were judged without seeing them run.',
+claims:'Checked and not reported as gaps',claimsSub:'Claims that came up during the audit and were refuted, or could not be settled either way. One that is not settled is not cleared.',claim:{refuted:'Refuted',unsure:'Not settled'},reason:'Reason',ctl:'Control',
 th:['Vendor','Used for','Gets PHI','BAA','What to do'],sees:{yes:'Yes',maybe:'Maybe',no:'No'},
 baa:{available:'Available','not-offered':'Not offered',unknown:'Unknown','not-needed':'Not needed'},checked:'checked',
 none:'None.',
 fine:'This is a static review of the code at the commit above, made with the rule catalog of the hipaa-audit skill (45 CFR Part 164 Subparts C, D and E, NIST SP 800-66r2). It is a gap assessment, not a certification or legal advice. Controls outside the code are marked unknown; administrative controls need the organisation’s answers. BAA positions were read from each vendor’s own pages on the date shown and can change.'},
-uk:{tab:'Аудит відповідності HIPAA',commit:'коміт',stack:'Стек',score:'Табло',scoreSub:'25 контролів із правил HIPAA: Security, Privacy і Breach Notification. Натисніть на клітинку, щоб побачити докази.',
-gaps:'Що виправити',gapsSub:'Спершу невиконані контролі, потім частково виконані.',searched:'пошук',vtally:(a,b)=>a+' з '+b+' сервісів, що можуть отримати PHI, не мають підтвердженого BAA.',nomatch:'збігів немає',via:'через',unk:'Не видно в коді',unkSub:'Контролі поза кодом, який ми читали: хостинг-платформа, налаштування бази чи хмарна консоль.',
+uk:{tab:'Аудит відповідності HIPAA',commit:'коміт',stack:'Стек',score:'Табло',scoreSub:n=>'Контролі ('+n+') із правил HIPAA: Security, Privacy і Breach Notification. Натисніть на клітинку, щоб побачити докази.',
+gaps:'Що виправити',gapsSub:'Спершу невиконані контролі, потім частково виконані.',gapsSev:'Спершу висока критичність, наприкінці низька; за однакової критичності невиконані контролі йдуть перед частково виконаними.',searched:'пошук',vtally:(a,b)=>a+' з '+b+' сервісів, що можуть отримати PHI, не мають підтвердженого BAA.',nomatch:'збігів немає',via:'через',unk:'Не видно в коді',unkSub:'Контролі поза кодом, який ми читали: хостинг-платформа, налаштування бази чи хмарна консоль.',
 ask:'Питання до клієнта',askSub:'Те, чого не видно в коді і на що ще ніхто не відповів. Скопіюйте список і надішліть; відповіді підуть у наступний прогін аудиту.',copy:'Скопіювати питання',copied:'Скопійовано',about:'Про застосунок',aboutSub:'Що ми знаємо поза кодом і звідки.',src:{brief:'бриф',user:'від нас',client:'клієнт',code:'з коду'},stated:'зі слів',urgent:'У застосунку вже є реальні дані пацієнтів, тож ці прогалини — реальний ризик сьогодні, а не план.',openQ:'Відкриті питання про застосунок',ruleQ:'Контролі, які треба підтвердити',pass:'Виконано',passSub:'Контролі, які код показує виконаними.',
 extra:'Інші знахідки',vend:'Сервіси та BAA',vendSub:'Кожен зовнішній сервіс, з яким працює апка: чи може він отримати PHI і чи підписує постачальник Business Associate Agreement.',
 mig:'Обсяг міграції',method:'Метод і обмеження',
 st:{fail:'Не виконано',partial:'Частково',unknown:'Невідомо',ask:'Спитати',pass:'Виконано'},
-sg:{technical:'Технічні заходи',administrative:'Адміністративні заходи',breach:'Повідомлення про витік'},
+sg:{technical:'Технічні заходи',administrative:'Адміністративні заходи',physical:'Фізичні заходи',privacy:'Правило приватності',breach:'Повідомлення про витік'},
+ver:'Версія',vers:'Усі версії',prev:'Попередня',next:'Наступна',thisv:'цей звіт',vth:['Версія','Дата','Коміт','Вердикт','Звіт'],chg:'Що змінилося від версії',chgNone:'Жоден контроль не змінив стан.',chgNew:'Нові контролі в цій версії',cov:'Що охоплено',covst:{reviewed:'Переглянуто',partly:'Частково','not-reviewed':'Не переглянуто'},planned:'Заплановано',unplanned:'Задачі не знайдено',signed:{yes:'Підписано',no:'Не підписано',unknown:'Підпис не підтверджено'},cust:'Договір тримає сам клієнт',left:'ще відкрито',
 v:{'not-ready':'Не готово','gaps':'Є прогалини','ready-to-confirm':'Готово до підтвердження'},
 finding:'Що знайдено',fix:'Виправлення',effort:'Обсяг',ev:'Докази',
-E:{S:'S · до дня',M:'M · кілька днів',L:'L · тиждень і більше'},sev:{high:'Високий',medium:'Середній',low:'Низький'},
+E:{S:'S · до дня',M:'M · кілька днів',L:'L · тиждень і більше'},sev:{high:'Високий',medium:'Середній',low:'Низький'},rsev:{high:'Висока критичність',medium:'Середня критичність',low:'Низька критичність'},
+covers:{full:'покриває всю знахідку',part:'покриває лише частину. Лишається'},
+live:{seen:'Перевірено наживо','code-only':'Прочитано в коді, у роботі не бачили','not-checked':'Не перевірено',none:'Не зазначено'},liveL:'Перевірка наживо',
+liveFine:'Лише контролі з позначкою «Перевірено наживо» випробувано в робочому середовищі, вказаному поруч. Решту оцінено без перегляду в роботі.',
+claims:'Перевірено і не внесено до прогалин',claimsSub:'Твердження, які виникли під час аудиту і були спростовані або які не вдалося ні підтвердити, ні спростувати. Нез’ясоване не означає, що проблеми немає.',claim:{refuted:'Спростовано',unsure:'Не з’ясовано'},reason:'Причина',ctl:'Контроль',
 th:['Сервіс','Для чого','Отримує PHI','BAA','Що зробити'],sees:{yes:'Так',maybe:'Можливо',no:'Ні'},
 baa:{available:'Є','not-offered':'Не підписує',unknown:'Невідомо','not-needed':'Не потрібен'},checked:'перевірено',
 none:'Немає.',
@@ -242,50 +346,73 @@ const rules=D.rules.map(r=>({...r,...(A.rules.find(x=>x.id===r.id)||{})}));
 const by=s=>rules.filter(r=>r.status===s);
 const color={fail:'var(--red)',partial:'var(--part)',unknown:'var(--unk)',ask:'var(--slate)',pass:'var(--slate)'};
 function ev(r){const e=(r.evidence||[]).filter(x=>x&&(x.file||x.searched||x.stated));if(!e.length)return'';const t=T[L];
-return '<p class="lbl" style="margin-top:8px">'+t.ev+'</p><ul class="ev">'+e.map(x=>'<li>'+(x.file?'<code>'+esc(x.file)+(x.line?':'+esc(x.line):'')+'</code>':x.stated?stated(x.stated):t.searched+' <code>'+esc(x.searched)+'</code>: '+t.nomatch)+(x.note?' '+esc(x.note):'')+'</li>').join('')+'</ul>'}
+return '<p class="lbl" style="margin-top:8px">'+t.ev+'</p><ul class="ev">'+e.map(x=>'<li>'+(x.file?'<code>'+esc(x.file)+(x.line?':'+esc(x.line):'')+'</code>':x.stated?stated(x.stated):t.searched+' <code>'+esc(x.searched)+'</code>: '+t.nomatch)+(x.note?' '+(typeof x.note==='string'?esc(x.note):tx(x.note)):'')+'</li>').join('')+'</ul>'}
 const Q=Object.fromEntries((D.intake?.questions||[]).map(q=>[q.id,q])),C=Object.fromEntries((A.context||[]).map(c=>[c.id,c]));
 const isAns=c=>c&&(c.answer!==undefined||c.choice!==undefined);
 function stated(id){const c=C[id],t=T[L];return '<a href="#about">'+t.stated+' ('+t.src[c?.source]+', '+esc(c?.date||'')+')</a>: '+tx(Q[id]?.q)}
 function about(){const t=T[L],G=D.intake?.groups||[];const rows=G.map(g=>{const qs=(D.intake.questions||[]).filter(q=>q.group===g.id&&isAns(C[q.id]));if(!qs.length)return'';
 return '<div class="group"><h3>'+tx(g.title)+'</h3><dl class="ctx">'+qs.map(q=>{const c=C[q.id];return '<dt>'+tx(q.q)+'</dt><dd>'+tx(c.answer)+' <span class="src">'+t.src[c.source]+', '+esc(c.date)+'</span></dd>'}).join('')+'</dl></div>'}).join('');
 return rows?'<div class="groups">'+rows+'</div>':'<p class="empty">'+t.none+'</p>'}
-function openQs(){return (D.intake?.questions||[]).filter(q=>!isAns(C[q.id]))}
+function openQs(){return (D.intake?.questions||[]).filter(q=>!isAns(C[q.id])||C[q.id].open).map(q=>C[q.id]?.open?{...q,q:C[q.id].open}:q)}
+const when=s=>esc(String(s||'').replace('T',' ').replace(/(:\\d{2})(?::\\d{2})?(Z|[+-]\\d{2}:\\d{2})$/,(m,a,z)=>a+' '+(z==='Z'?'UTC':'UTC'+z)));
+const VS=(A.versions||[]).slice().sort((a,b)=>a.version-b.version),me=A.app.version;
+function vlink(v,label){return '<a href="'+esc(v.url)+'">'+label+' '+T[L].ver.toLowerCase()+' '+v.version+'</a>'}
+function verNav(){const t=T[L],p=VS.filter(v=>v.version<me).pop(),n=VS.find(v=>v.version>me);
+return '<p class="ver"><b>'+t.ver+' '+me+'</b> · '+when(A.app.at)+(p?' · ← '+vlink(p,t.prev):'')+(n?' · '+vlink(n,t.next)+' →':'')+'</p>'}
+function verTable(){const t=T[L];if(!VS.length)return'';const all=[...VS,{version:me,at:A.app.at,commit:A.app.commit,verdict:A.verdict}].sort((a,b)=>b.version-a.version);
+return '<h3 style="margin:28px 0 6px">'+t.vers+'</h3><table class="stack"><thead><tr>'+t.vth.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+all.map(v=>'<tr><td>'+v.version+'</td><td>'+when(v.at)+'</td><td><code>'+esc(v.commit||'')+'</code></td><td>'+t.v[v.verdict]+'</td><td>'+(v.url?vlink(v,''):t.thisv)+'</td></tr>').join('')+'</tbody></table>'}
+function chg(){const t=T[L],c=D.changes;if(!c)return'';const nm=id=>'<a href="#r-'+esc(id)+'">'+tx(R[id].title)+'</a>';
+return '<section class="band" id="changes"><div class="wrap"><h2>'+t.chg+' '+c.version+'</h2>'+(c.moved.length?'<ul>'+c.moved.map(m=>'<li>'+nm(m.id)+': '+t.st[m.from]+' → <b>'+t.st[m.to]+'</b></li>').join('')+'</ul>':'<p>'+t.chgNone+'</p>')+(c.added.length?'<h3 style="margin:18px 0 6px">'+t.chgNew+' ('+c.added.length+')</h3><ul>'+c.added.map(id=>'<li>'+nm(id)+': <b>'+t.st[rules.find(r=>r.id===id).status]+'</b></li>').join('')+'</ul>':'')+'</div></section>'}
+function cover(){const t=T[L],v=A.coverage||[];return v.length?'<h3 style="margin:24px 0 6px">'+t.cov+'</h3><ul>'+v.map(x=>'<li><b>'+tx(x.surface)+':</b> '+t.covst[x.state]+(x.note?'. '+tx(x.note):'')+'</li>').join('')+'</ul>':''}
+function trk(x){const t=T[L];if(!Array.isArray(x.tracked))return'';
+if(x.tracked.some(k=>k.covers))return '<p class="lbl">'+t.planned+':</p><ul class="trk">'+x.tracked.map(k=>'<li><a href="'+esc(k.url)+'">'+esc(k.key)+'</a> ('+esc(k.title)+')'+(k.covers?': '+t.covers[k.covers]+(k.covers==='part'?': '+tx(k.left):''):'')+'</li>').join('')+'</ul>';
+return '<p><span class="lbl">'+(x.tracked.length?t.planned+':</span> '+x.tracked.map(k=>'<a href="'+esc(k.url)+'">'+esc(k.key)+'</a> ('+esc(k.title)+')').join(', '):t.unplanned+'.</span>')+'</p>'}
+const sevB={high:'fail',medium:'partial',low:'unknown'};
+// No severity sorts with medium, so a file without severities keeps its order.
+const sevN=r=>({high:0,low:2})[r.severity]??1;
+function live(r){const t=T[L],c=r.liveCheck;if(!c||(c.state!=='seen'&&!c.note))return'';
+return '<p><span class="lbl">'+(c.state==='seen'?t.liveL+' ('+tx(c.where)+', '+esc(c.date)+')':t.live[c.state])+'.</span> '+tx(c.note)+'</p>'}
+function liveTally(){const t=T[L];if(!rules.some(r=>r.liveCheck))return'';
+return '<p class="sub">'+['seen','code-only','not-checked','none'].map(s=>[s,rules.filter(r=>(r.liveCheck?.state||'none')===s).length]).filter(([s,n])=>n||s==='seen').map(([s,n])=>t.live[s]+': <b>'+n+'</b>').join(' · ')+'</p>'}
+function claims(){const t=T[L];return (A.claims||[]).map(c=>'<div class="item"><div><h3>'+tx(c.claim)+'</h3><div class="badges"><span class="badge">'+t.claim[c.result]+'</span></div></div><div><p><span class="lbl">'+t.reason+'.</span> '+tx(c.reason)+'</p>'+(c.rule?'<p><span class="lbl">'+t.ctl+':</span> <a href="#r-'+esc(c.rule)+'">'+tx(R[c.rule].title)+'</a></p>':'')+ev(c)+'</div></div>').join('')}
+const dep=x=>x.deployment==='other'?' <span class="badge" style="white-space:normal">'+tx(A.app.otherDeployment)+'</span>':'';
 function qText(){const t=T[L];const a=openQs().map((q,i)=>(i+1)+'. '+(q.q?.[L]||q.q?.en));const b=by('ask').map((r,i)=>(i+1)+'. '+(r.fix?.[L]||r.fix?.en));
 return [A.app.name,'',...(a.length?[t.openQ,...a,'']:[]),...(b.length?[t.ruleQ,...b]:[])].join('\\n')}
 function host(u){try{return new URL(u).hostname}catch(e){return ''}}
 function item(r){const t=T[L];
-return '<div class="item" id="r-'+esc(r.id)+'"><div><h3>'+tx(r.title)+'</h3><div class="badges"><span class="badge st b-'+r.status+'">'+t.st[r.status]+'</span><span class="badge">'+esc(r.cfr)+'</span>'+(r.effort?'<span class="badge">'+t.E[r.effort]+'</span>':'')+'</div></div>'
-+'<div><p><span class="lbl">'+t.finding+'.</span> '+tx(r.finding)+'</p>'+(r.fix?'<p><span class="lbl">'+t.fix+'.</span> '+tx(r.fix)+'</p>':'')+ev(r)+'</div></div>'}
+return '<div class="item" id="r-'+esc(r.id)+'"><div><h3>'+tx(r.title)+'</h3><div class="badges"><span class="badge st b-'+r.status+'">'+t.st[r.status]+'</span><span class="badge">'+esc(r.cfr)+'</span>'+(r.severity?'<span class="badge st b-'+sevB[r.severity]+'">'+t.rsev[r.severity]+'</span>':'')+(r.effort?'<span class="badge">'+t.E[r.effort]+'</span>':'')+(r.liveCheck?'<span class="badge">'+t.live[r.liveCheck.state]+'</span>':'')+'</div></div>'
++'<div><p><span class="lbl">'+t.finding+'.</span> '+tx(r.finding)+'</p>'+(r.fix?'<p><span class="lbl">'+t.fix+'.</span> '+tx(r.fix)+'</p>':'')+trk(r)+live(r)+ev(r)+'</div></div>'}
 function list(rs){return rs.length?rs.map(item).join(''):'<p class="empty">'+T[L].none+'</p>'}
 function draw(){const t=T[L];document.documentElement.lang=L==='uk'?'uk':'en';
-const gaps=[...by('fail'),...by('partial')];
+const gaps=[...by('fail'),...by('partial')].sort((a,b)=>sevN(a)-sevN(b));
 const n=s=>by(s).length;
-const groups=['technical','administrative','breach'].map(g=>{const rs=rules.filter(r=>r.safeguard===g);if(!rs.length)return'';
-return '<div class="group"><h3>'+t.sg[g]+'</h3><div class="cells">'+rs.map(r=>'<a class="cell s-'+r.status+'" href="#r-'+esc(r.id)+'"><small>'+t.st[r.status]+'</small>'+tx(r.title)+'</a>').join('')+'</div></div>'}).join('');
+const groups=['technical','administrative','physical','privacy','breach'].map(g=>{const rs=rules.filter(r=>r.safeguard===g);if(!rs.length)return'';
+return '<div class="group"><h3>'+t.sg[g]+'</h3><div class="cells">'+rs.map(r=>'<a class="cell s-'+r.status+'" href="#r-'+esc(r.id)+'"><small>'+t.st[r.status]+(r.severity==='high'?' · <b>'+t.rsev.high+'</b>':'')+'</small>'+tx(r.title)+'</a>').join('')+'</div></div>'}).join('');
 const V=(A.vendors||[]).slice().sort((a,b)=>['yes','maybe','no'].indexOf(a.seesPhi)-['yes','maybe','no'].indexOf(b.seesPhi));
-const vend=V.length?'<table class="stack"><thead><tr>'+t.th.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+V.map(v=>'<tr><td><b>'+esc(v.name)+'</b>'+(v.via?'<br>'+t.via+' '+esc(v.via):'')+(v.evidence||[]).map(x=>'<br><code>'+esc(typeof x==='string'?x:(x.file||'')+(x.line?':'+x.line:''))+'</code>').join('')+'</td><td>'+tx(v.purpose)+'</td><td>'+t.sees[v.seesPhi]+'</td><td><span class="baa-'+v.baa+'">'+t.baa[v.baa]+'</span>'+(v.note?'<br>'+tx(v.note):'')+(host(v.baaSource?.url)?'<br><a href="'+esc(v.baaSource.url)+'" rel="noopener">'+esc(host(v.baaSource.url))+'</a>, '+t.checked+' '+esc(v.baaSource.checked||''):'')+'</td><td>'+tx(v.action)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">'+t.none+'</p>';
-const extra=(A.extra||[]).map(x=>'<div class="item"><div><h3>'+tx(x.title)+'</h3><div class="badges"><span class="badge st b-'+(x.severity==='high'?'fail':x.severity==='medium'?'partial':'unknown')+'">'+t.sev[x.severity]+'</span></div></div><div>'+(x.finding?'<p>'+tx(x.finding)+'</p>':'')+'<p><span class="lbl">'+t.fix+'.</span> '+tx(x.fix)+'</p>'+ev(x)+'</div></div>').join('');
-const sec=[['about',t.about],['gaps',t.gaps],['unknown',t.unk],['ask',t.ask],...(extra?[['extra',t.extra]]:[]),['vendors',t.vend],['migration',t.mig],['pass',t.pass],['method',t.method]];
+const vend=V.length?'<table class="stack"><thead><tr>'+t.th.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+V.map(v=>'<tr><td><b>'+esc(v.name)+'</b>'+dep(v)+(v.via?'<br>'+t.via+' '+esc(v.via):'')+(v.evidence||[]).map(x=>'<br><code>'+esc(typeof x==='string'?x:(x.file||'')+(x.line?':'+x.line:''))+'</code>').join('')+'</td><td>'+tx(v.purpose)+'</td><td>'+t.sees[v.seesPhi]+'</td><td><span class="baa-'+v.baa+'">'+t.baa[v.baa]+'</span>'+(v.seesPhi!=='no'&&v.signed?'<br><b>'+t.signed[v.signed]+'</b>':'')+(v.contract==='customer'?'<br>'+t.cust:'')+(v.note?'<br>'+tx(v.note):'')+(host(v.baaSource?.url)?'<br><a href="'+esc(v.baaSource.url)+'" rel="noopener">'+esc(host(v.baaSource.url))+'</a>, '+t.checked+' '+esc(v.baaSource.checked||''):'')+'</td><td>'+tx(v.action)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">'+t.none+'</p>';
+const extra=(A.extra||[]).map(x=>'<div class="item"><div><h3>'+tx(x.title)+'</h3><div class="badges"><span class="badge st b-'+(x.severity==='high'?'fail':x.severity==='medium'?'partial':'unknown')+'">'+t.sev[x.severity]+'</span>'+dep(x)+'</div></div><div>'+(x.finding?'<p>'+tx(x.finding)+'</p>':'')+'<p><span class="lbl">'+t.fix+'.</span> '+tx(x.fix)+'</p>'+trk(x)+ev(x)+'</div></div>').join('');
+const sec=[['about',t.about],['gaps',t.gaps],['unknown',t.unk],['ask',t.ask],...(extra?[['extra',t.extra]]:[]),...(A.claims?.length?[['claims',t.claims]]:[]),['vendors',t.vend],['migration',t.mig],['pass',t.pass],['method',t.method]];
 document.getElementById('app').innerHTML=
 '<header class="band"><div class="wrap"><div class="top"><span class="tab">'+t.tab+'</span><div class="lang" role="group" aria-label="Language"><button data-l="en" aria-pressed="'+(L==='en')+'">EN</button><button data-l="uk" aria-pressed="'+(L==='uk')+'">UK</button></div></div>'
 +'<div class="hero"><div><h1>'+esc(A.app.name)+': '+t.v[A.verdict].toLowerCase()+'</h1><p class="lead">'+tx(A.summary)+'</p>'+(C.realPhi?.choice==='yes'&&A.verdict!=='ready-to-confirm'?'<p class="urgent">'+t.urgent+'</p>':'')+'</div>'
 +'<div><div class="tally" role="img" aria-label="'+STATUSES_TXT()+'">'+['fail','partial','unknown','ask','pass'].map(s=>n(s)?'<i style="width:'+(n(s)/rules.length*100)+'%;background:'+color[s]+(s==='ask'?';opacity:.45':'')+'"></i>':'').join('')+'</div>'
 +'<div class="count">'+['fail','partial','unknown','ask','pass'].map(s=>'<a href="#'+({fail:'gaps',partial:'gaps',unknown:'unknown',ask:'ask',pass:'pass'})[s]+'" style="border-color:'+color[s]+'"><b>'+n(s)+'</b>'+t.st[s]+'</a>').join('')+'</div>'
-+'<p class="vp">'+t.vtally(V.filter(v=>v.seesPhi!=='no'&&v.baa!=='available').length,V.filter(v=>v.seesPhi!=='no').length)+'</p></div></div>'
-+'<p class="meta">'+esc(A.app.date)+(A.app.commit?' · '+t.commit+' <code>'+esc(A.app.commit)+'</code>':'')+' · '+t.stack+': '+tx(A.app.stack)+'</p></div></header>'
++'<p class="vp">'+t.vtally(V.filter(v=>v.deployment!=='other'&&v.seesPhi!=='no'&&!(v.baa==='available'&&(v.signed===undefined||v.signed==='yes'))).length,V.filter(v=>v.deployment!=='other'&&v.seesPhi!=='no').length)+'</p></div></div>'
++verNav()+'<p class="meta">'+esc(A.app.date)+(A.app.commit?' · '+t.commit+' <code>'+esc(A.app.commit)+'</code>':'')+' · '+t.stack+': '+tx(A.app.stack)+'</p></div></header>'
 +'<nav class="scroll" aria-label="Sections">'+sec.map(([id,l])=>'<a href="#'+id+'">'+l+'</a>').join('')+'</nav>'
-+'<section class="band pane"><div class="wrap"><h2>'+t.score+'</h2><p class="sub">'+t.scoreSub+'</p>'
++'<section class="band pane"><div class="wrap"><h2>'+t.score+'</h2><p class="sub">'+t.scoreSub(rules.length)+'</p>'+liveTally()
 +'<div class="groups">'+groups+'</div></div></section>'
 +'<section class="band" id="about"><div class="wrap"><h2>'+t.about+'</h2><p class="sub">'+t.aboutSub+'</p>'+about()+'</div></section>'
-+'<section class="band" id="gaps"><div class="wrap"><h2>'+t.gaps+'</h2><p class="sub">'+t.gapsSub+'</p>'+list(gaps)+'</div></section>'
-+'<section class="band" id="unknown"><div class="wrap"><h2>'+t.unk+'</h2><p class="sub">'+t.unkSub+'</p>'+list(by('unknown'))+'</div></section>'
++chg()+'<section class="band" id="gaps"><div class="wrap"><h2>'+t.gaps+'</h2><p class="sub">'+(gaps.some(r=>r.severity)?t.gapsSev:t.gapsSub)+'</p>'+list(gaps)+'</div></section>'
++'<section class="band" id="unknown"><div class="wrap"><h2>'+t.unk+'</h2><p class="sub">'+t.unkSub+'</p>'+list(by('unknown').sort((a,b)=>sevN(a)-sevN(b)))+'</div></section>'
 +'<section class="band" id="ask"><div class="wrap"><div class="top"><h2>'+t.ask+'</h2>'+((openQs().length||n('ask'))?'<button class="copy" id="copyq">'+t.copy+'</button>':'')+'</div><p class="sub">'+t.askSub+'</p>'
 +(openQs().length?'<h3 style="margin:8px 0 6px">'+t.openQ+'</h3><ol class="mig">'+openQs().map(q=>'<li>'+tx(q.q)+'</li>').join('')+'</ol><h3 style="margin:24px 0 0">'+t.ruleQ+'</h3>':'')+list(by('ask'))+'</div></section>'
 +(extra?'<section class="band" id="extra"><div class="wrap"><h2>'+t.extra+'</h2>'+extra+'</div></section>':'')
++(A.claims?.length?'<section class="band" id="claims"><div class="wrap"><h2>'+t.claims+'</h2><p class="sub">'+t.claimsSub+'</p>'+claims()+'</div></section>':'')
 +'<section class="band pane" id="vendors"><div class="wrap"><h2>'+t.vend+'</h2><p class="sub">'+t.vendSub+'</p>'+vend+'</div></section>'
 +'<section class="band" id="migration"><div class="wrap"><h2>'+t.mig+'</h2>'+((A.migration||[]).length?'<ol class="mig">'+A.migration.map(m=>'<li>'+tx(m.text)+' <span class="badge">'+t.E[m.effort]+'</span></li>').join('')+'</ol>':'<p class="empty">'+t.none+'</p>')+'</div></section>'
 +'<section class="band" id="pass"><div class="wrap"><details><summary>'+t.pass+' ('+n('pass')+')</summary><p class="sub" style="margin-top:10px">'+t.passSub+'</p>'+list(by('pass'))+'</details></div></section>'
-+'<footer class="band pane" id="method"><div class="wrap"><h2>'+t.method+'</h2><p class="fine">'+t.fine+'</p></div></footer>';
++'<footer class="band pane" id="method"><div class="wrap"><h2>'+t.method+'</h2><p class="fine">'+t.fine+(rules.some(r=>r.liveCheck)?' '+t.liveFine:'')+'</p>'+cover()+verTable()+'</div></footer>';
 const cq=document.getElementById('copyq');if(cq)cq.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(qText());cq.textContent=T[L].copied}catch(e){cq.textContent='—'}});
 for(const b of document.querySelectorAll('.lang button'))b.addEventListener('click',()=>{L=b.dataset.l;try{localStorage.setItem('hab-audit-lang',L)}catch(e){}draw()});
 if(location.hash){const el=document.getElementById(location.hash.slice(1));if(el)el.scrollIntoView()}}
@@ -296,9 +423,9 @@ draw();
 `;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [input, output] = process.argv.slice(2);
+  const [input, output, before] = process.argv.slice(2);
   if (!input || !output) {
-    console.error('usage: node render.mjs <audit.json> <out.html>');
+    console.error('usage: node render.mjs <audit.json> <out.html> [<previous audit.json>]');
     process.exit(2);
   }
   const catalog = JSON.parse(readFileSync(new URL('./rules.json', import.meta.url), 'utf8'));
@@ -310,6 +437,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`audit.json has ${errs.length} problem(s):\n- ` + errs.join('\n- '));
     process.exit(1);
   }
-  writeFileSync(output, render(audit, catalog, titles, intake));
+  const previous = before ? JSON.parse(readFileSync(before, 'utf8')) : null;
+  if (previous && !(previous.app?.version < audit.app.version)) {
+    console.error('the previous audit.json must have a lower app.version');
+    process.exit(1);
+  }
+  writeFileSync(output, render(audit, catalog, titles, intake, previous));
   console.log(`wrote ${output}`);
 }

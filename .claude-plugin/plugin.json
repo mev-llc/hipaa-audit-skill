@@ -1,7 +1,7 @@
 {
   "name": "hipaa-audit",
-  "version": "0.1.0",
-  "description": "Audit a healthcare app's code against 25 HIPAA controls, check its vendors for a BAA, and get a report page in English and Ukrainian.",
+  "version": "0.2.0",
+  "description": "Audit a healthcare app's code against 46 HIPAA controls, check its vendors for a BAA, and get a report page in English and Ukrainian.",
   "author": { "name": "MEV, LLC", "url": "https://mev.com" },
   "license": "MIT",
   "keywords": ["hipaa", "audit", "baa", "compliance", "healthcare"]

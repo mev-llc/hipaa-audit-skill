@@ -1,6 +1,9 @@
 {
+  "catalog": "2026-12-29.2",
   "app": {
     "name": "Riverside Intake (made-up example)",
+    "version": 1,
+    "at": "2026-12-29T12:00+00:00",
     "date": "2026-12-29",
     "stack": {
       "en": "React, Node.js API, hosted PostgreSQL. This app does not exist.",
@@ -9,8 +12,8 @@
   },
   "verdict": "not-ready",
   "summary": {
-    "en": "Not ready for patient data. One endpoint exports appointments to anyone, whole forms land in the logs, and nothing records who opened a record. No BAA is signed. This is a made-up example that shows what the report looks like.",
-    "uk": "Не готово для даних пацієнтів. Один маршрут віддає записи на прийом будь-кому, цілі форми потрапляють у логи, і ніщо не записує, хто відкривав запис. Жодного BAA не підписано. Це вигаданий приклад, який показує, як виглядає звіт."
+    "en": "Not ready for patient data. One endpoint exports appointments to anyone, a patient can open another patient's form, whole forms land in the logs, and nothing records who opened a record. No BAA is signed. This is a made-up example that shows what the report looks like.",
+    "uk": "Не готово для даних пацієнтів. Один маршрут віддає записи на прийом будь-кому, пацієнт може відкрити чужу анкету, цілі форми потрапляють у логи, і ніщо не записує, хто відкривав запис. Жодного BAA не підписано. Це вигаданий приклад, який показує, як виглядає звіт."
   },
   "context": [
     {
@@ -560,6 +563,388 @@
         "en": "Who decides on a breach, and how are patients told within 60 days?",
         "uk": "Хто приймає рішення щодо витоку і як пацієнтів повідомляють протягом 60 днів?"
       }
+    },
+    {
+      "id": "record-ownership",
+      "status": "fail",
+      "finding": {
+        "en": "Any signed-in patient can open another patient's form by changing its id.",
+        "uk": "Будь-який пацієнт після входу відкриває анкету іншого, змінивши її ідентифікатор."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/forms.ts",
+          "line": 19,
+          "note": "loads the form by id only"
+        }
+      ],
+      "fix": {
+        "en": "Check on the server that the form belongs to the caller.",
+        "uk": "Перевіряти на сервері, що анкета належить тому, хто її відкриває."
+      },
+      "effort": "S",
+      "severity": "high"
+    },
+    {
+      "id": "tenant-isolation",
+      "status": "partial",
+      "finding": {
+        "en": "Forms are filtered by clinic, but appointments are not.",
+        "uk": "Анкети фільтруються за клінікою, а записи на прийом — ні."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/appointments.ts",
+          "line": 11,
+          "note": "no clinic in the query"
+        }
+      ],
+      "fix": {
+        "en": "Take the clinic from the session in every query.",
+        "uk": "Брати клініку із сесії в кожному запиті."
+      },
+      "effort": "M",
+      "severity": "high"
+    },
+    {
+      "id": "minimum-necessary",
+      "status": "partial",
+      "finding": {
+        "en": "The patient list returns whole forms, although the screen shows only names.",
+        "uk": "Список пацієнтів повертає цілі анкети, хоча екран показує лише імена."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/patients.ts",
+          "line": 24,
+          "note": "all columns returned"
+        }
+      ],
+      "fix": {
+        "en": "Return only the fields the list shows.",
+        "uk": "Повертати лише поля, які показує список."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "access-ends",
+      "status": "fail",
+      "finding": {
+        "en": "A deactivated person keeps working until the session ends, up to seven days.",
+        "uk": "Деактивована людина працює далі до кінця сесії, до семи днів."
+      },
+      "evidence": [
+        {
+          "file": "api/middleware/session.ts",
+          "line": 14,
+          "note": "does not read the account's status"
+        }
+      ],
+      "fix": {
+        "en": "Check the account on each request, or end its sessions when it is deactivated.",
+        "uk": "Перевіряти акаунт у кожному запиті або завершувати його сесії під час деактивації."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "service-boundary",
+      "status": "partial",
+      "finding": {
+        "en": "The reminder job checks a shared secret; the scheduling webhook accepts any caller.",
+        "uk": "Задача нагадувань перевіряє спільний секрет; вебхук розкладу приймає будь-кого."
+      },
+      "evidence": [
+        {
+          "file": "api/webhooks/schedule.ts",
+          "line": 7,
+          "note": "no signature check"
+        }
+      ],
+      "fix": {
+        "en": "Verify the signature of each webhook.",
+        "uk": "Перевіряти підпис кожного вебхука."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "no-phi-in-messages",
+      "status": "fail",
+      "finding": {
+        "en": "The reminder email names the patient and the reason for the visit.",
+        "uk": "Лист-нагадування містить ім'я пацієнта і причину візиту."
+      },
+      "evidence": [
+        {
+          "file": "api/mail/reminder.ts",
+          "line": 16,
+          "note": "name and reason in the text"
+        }
+      ],
+      "fix": {
+        "en": "Send a neutral text with a link that needs a sign-in.",
+        "uk": "Надсилати нейтральний текст із посиланням, що вимагає входу."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "exports-recorded",
+      "status": "fail",
+      "finding": {
+        "en": "The export leaves no record.",
+        "uk": "Експорт не лишає жодного запису."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/export.ts",
+          "line": 12,
+          "note": "no log entry"
+        }
+      ],
+      "fix": {
+        "en": "Limit exports to one role and record who took what.",
+        "uk": "Дозволити експорт одній ролі й записувати, хто що забрав."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "session-tokens",
+      "status": "partial",
+      "finding": {
+        "en": "Cookies are protected, but the database holds the tokens as they are.",
+        "uk": "Cookie захищені, але база зберігає токени відкрито."
+      },
+      "evidence": [
+        {
+          "file": "api/session.ts",
+          "line": 22,
+          "note": "token stored without hashing"
+        }
+      ],
+      "fix": {
+        "en": "Store only a hash of the token.",
+        "uk": "Зберігати лише хеш токена."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "malware-protection",
+      "status": "partial",
+      "finding": {
+        "en": "Uploads are limited by size, not by type, and nothing scans them.",
+        "uk": "Файли обмежені за розміром, але не за типом, і їх ніщо не сканує."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/upload.ts",
+          "line": 9,
+          "note": "size limit only"
+        }
+      ],
+      "fix": {
+        "en": "Allow the expected types only and scan each file before staff open it.",
+        "uk": "Дозволити лише очікувані типи й сканувати кожен файл, перш ніж його відкриє персонал."
+      },
+      "effort": "M"
+    },
+    {
+      "id": "abuse-protection",
+      "status": "fail",
+      "finding": {
+        "en": "Sign-in accepts any number of attempts.",
+        "uk": "Вхід приймає необмежену кількість спроб."
+      },
+      "evidence": [
+        {
+          "searched": "rate limit|lockout in api/",
+          "note": "nothing found"
+        }
+      ],
+      "fix": {
+        "en": "Slow down repeated failures by account and by address.",
+        "uk": "Сповільнювати повторні невдалі спроби за акаунтом і за адресою."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "retention-disposal",
+      "status": "fail",
+      "finding": {
+        "en": "Nothing is ever deleted, and no period is set.",
+        "uk": "Нічого не видаляється, і строку не задано."
+      },
+      "evidence": [
+        {
+          "searched": "retention|purge|delete old in api/ and db/",
+          "note": "nothing found"
+        }
+      ],
+      "fix": {
+        "en": "Agree the periods with the client and dispose of data on schedule.",
+        "uk": "Узгодити строки з клієнтом і видаляти дані за розкладом."
+      },
+      "effort": "M"
+    },
+    {
+      "id": "security-official",
+      "status": "ask",
+      "finding": {
+        "en": "The code cannot show who is responsible.",
+        "uk": "З коду не видно, хто відповідає."
+      },
+      "evidence": [],
+      "fix": {
+        "en": "Who is responsible for security, by name?",
+        "uk": "Хто поіменно відповідає за безпеку?"
+      }
+    },
+    {
+      "id": "periodic-evaluation",
+      "status": "ask",
+      "finding": {
+        "en": "No earlier evaluation was mentioned.",
+        "uk": "Про попередні оцінки не згадували."
+      },
+      "evidence": [],
+      "fix": {
+        "en": "When was security last evaluated, and when is the next time?",
+        "uk": "Коли востаннє оцінювали безпеку і коли наступного разу?"
+      }
+    },
+    {
+      "id": "physical-safeguards",
+      "status": "ask",
+      "finding": {
+        "en": "Devices are outside the code.",
+        "uk": "Пристрої поза кодом."
+      },
+      "evidence": [],
+      "fix": {
+        "en": "Are laptops and phones that open the app encrypted and locked, and how are they disposed of?",
+        "uk": "Чи зашифровані й заблоковані ноутбуки і телефони, з яких відкривають застосунок, і як їх утилізують?"
+      }
+    },
+    {
+      "id": "patient-rights",
+      "status": "ask",
+      "finding": {
+        "en": "Patients see their own form, but there is no way to ask for a copy or a correction.",
+        "uk": "Пацієнт бачить свою анкету, але не може попросити копію чи виправлення."
+      },
+      "evidence": [
+        {
+          "searched": "request a copy|amendment in web/",
+          "note": "nothing found"
+        }
+      ],
+      "fix": {
+        "en": "Who answers a request for a copy or a correction, and how fast?",
+        "uk": "Хто відповідає на запит про копію чи виправлення і як швидко?"
+      }
+    },
+    {
+      "id": "access-delegation",
+      "status": "fail",
+      "finding": {
+        "en": "Any staff member can make themselves an administrator.",
+        "uk": "Будь-який працівник може зробити себе адміністратором."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/users.ts",
+          "line": 33,
+          "note": "role taken from the request, caller's role not checked"
+        }
+      ],
+      "fix": {
+        "en": "Let only administrators change roles, never their own, and record each change.",
+        "uk": "Дозволити змінювати ролі лише адміністраторам, але не власну, і записувати кожну зміну."
+      },
+      "effort": "S",
+      "severity": "high"
+    },
+    {
+      "id": "phi-integrity",
+      "status": "partial",
+      "finding": {
+        "en": "Only staff can edit a form, but an edit replaces the earlier answers without a trace.",
+        "uk": "Анкету редагує лише персонал, але зміна безслідно замінює попередні відповіді."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/forms.ts",
+          "line": 41,
+          "note": "update without a history"
+        }
+      ],
+      "fix": {
+        "en": "Keep the old value, the person and the time of each change.",
+        "uk": "Зберігати старе значення, автора і час кожної зміни."
+      },
+      "effort": "M"
+    },
+    {
+      "id": "deidentification",
+      "status": "partial",
+      "finding": {
+        "en": "The \"anonymous\" statistics file has no names but keeps birth dates and postcodes.",
+        "uk": "«Анонімний» файл статистики не має імен, але містить дати народження й поштові індекси."
+      },
+      "evidence": [
+        {
+          "file": "api/routes/stats.ts",
+          "line": 18,
+          "note": "birth date and postcode in the file"
+        }
+      ],
+      "fix": {
+        "en": "Remove or generalise all 18 identifiers, or treat the file as patient data.",
+        "uk": "Прибрати або узагальнити всі 18 ідентифікаторів чи поводитися з файлом як із даними пацієнтів."
+      },
+      "effort": "S"
+    },
+    {
+      "id": "disclosure-permission",
+      "status": "ask",
+      "finding": {
+        "en": "No use beyond care was found in the code.",
+        "uk": "Іншого використання, крім лікування, у коді не знайдено."
+      },
+      "evidence": [
+        {
+          "searched": "marketing|consent in api/ and web/",
+          "note": "nothing found"
+        }
+      ],
+      "fix": {
+        "en": "Will patient contacts be used for marketing or reviews, and where is the permission kept?",
+        "uk": "Чи використовуватимуть контакти пацієнтів для маркетингу або відгуків і де зберігають дозвіл?"
+      }
+    },
+    {
+      "id": "security-policies",
+      "status": "ask",
+      "finding": {
+        "en": "The code cannot show written policies.",
+        "uk": "З коду не видно письмових політик."
+      },
+      "evidence": [],
+      "fix": {
+        "en": "Which written security policies exist, and when were they last reviewed?",
+        "uk": "Які письмові політики безпеки є і коли їх востаннє переглядали?"
+      }
+    },
+    {
+      "id": "incident-response",
+      "status": "ask",
+      "finding": {
+        "en": "The code cannot show an incident plan.",
+        "uk": "З коду не видно плану на випадок інциденту."
+      },
+      "evidence": [],
+      "fix": {
+        "en": "Who is told when something looks wrong, and what do they do first?",
+        "uk": "Кого сповіщають, коли щось не так, і що ця людина робить спершу?"
+      }
     }
   ],
   "extra": [
@@ -595,6 +980,7 @@
       },
       "seesPhi": "yes",
       "baa": "unknown",
+      "signed": "no",
       "evidence": [
         "api/db.ts:3"
       ],
@@ -611,6 +997,7 @@
       },
       "seesPhi": "yes",
       "baa": "unknown",
+      "signed": "no",
       "evidence": [
         "api/routes/summary.ts:22"
       ],
@@ -632,8 +1019,8 @@
   "migration": [
     {
       "text": {
-        "en": "Close the open export and stop logging forms.",
-        "uk": "Закрити відкритий експорт і перестати логувати форми."
+        "en": "Close the open export, check whose record is opened and who may change roles, and stop logging forms.",
+        "uk": "Закрити відкритий експорт, перевіряти, чий запис відкривають і хто змінює ролі, та перестати логувати форми."
       },
       "effort": "S"
     },

@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-22",
+  "version": "2026-12-29.2",
   "sources": [
     {
       "name": "45 CFR Part 164 Subpart C (Security Rule)",
@@ -44,7 +44,7 @@
       "required": false,
       "nist80066": "5.1.4 Information Access Management",
       "summary": "Access is granted by role, so each person sees only what their job needs.",
-      "lookFor": "Role checks on the server, not only hidden buttons. Check that a record id from the URL is matched to the caller's clinic or patient list.",
+      "lookFor": "Role checks on the server, not only hidden buttons. Record-level checks belong to record-ownership.",
       "check": {
         "type": "auto"
       }
@@ -200,7 +200,7 @@
       "required": false,
       "nist80066": "5.3.5 Transmission Security",
       "summary": "HSTS, no sniffing, no framing, a strict content policy.",
-      "lookFor": "HSTS, nosniff, a framing rule and a content policy, set by the app, the proxy or the host.",
+      "lookFor": "HSTS, nosniff, a framing rule and a content policy, set by the app, the proxy or the host. Also check that text rendered as HTML is sanitised.",
       "check": {
         "type": "auto"
       }
@@ -213,7 +213,7 @@
       "required": true,
       "nist80066": "5.3.2 Audit Controls",
       "summary": "Logs are read by operators and copied to tools that are not covered by a BAA, so they never carry PHI.",
-      "lookFor": "Console and logger calls, error trackers and tracing: do they carry records, request bodies, names or raw error messages?",
+      "lookFor": "Console and logger calls, error trackers and tracing: do they carry records, request bodies, names or raw error messages? Include browser telemetry, analytics and session replay.",
       "check": {
         "type": "auto"
       }
@@ -277,8 +277,8 @@
       "safeguard": "technical",
       "required": true,
       "nist80066": "5.3.1 Access Control",
-      "summary": "Keys and passwords come from the environment, never from the repository.",
-      "lookFor": "Key-shaped values in tracked files, real env files in the repository, gaps in .gitignore.",
+      "summary": "Keys and passwords come from the environment, never from the repository. One that got out is replaced; deleting it is not enough.",
+      "lookFor": "Key-shaped values in tracked files, real env files in the repository, gaps in .gitignore. For a value that reached the git history, a log or a ticket: proof that it was changed at its source.",
       "check": {
         "type": "auto"
       }
@@ -338,12 +338,285 @@
     {
       "id": "breach-notification",
       "title": "Breach notification readiness",
-      "cfr": "164.404",
+      "cfr": "164.404, 164.410",
       "safeguard": "breach",
       "required": true,
       "nist80066": "5.1.6 Security Incident Procedures",
-      "summary": "Affected individuals are notified within 60 days of discovering a breach; the audit log shows whose records were accessed.",
-      "lookFor": "A written incident procedure, and whether the activity log can show whose records were opened.",
+      "summary": "People whose data was exposed are told within 60 days of the discovery; an app vendor tells the provider it works for, by the deadline in the BAA. The audit log shows whose records were opened.",
+      "lookFor": "A written breach procedure: who decides, who is told and by when. Whether the activity log can show whose records were opened. The handling of the incident itself belongs to incident-response.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "record-ownership",
+      "title": "A person opens only the records they are entitled to",
+      "cfr": "164.312(a)(1), 164.308(a)(4)",
+      "safeguard": "technical",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "A valid session and a suitable role do not settle it: for each record the server also decides whether this person is entitled to it.",
+      "lookFor": "Every place where the client names a record (address, parameters, payload): does the server look up the person's link to it before using it? Take two people of the same role and ask whether one can open the other's record. A random id only slows guessing down. Look for tests where a colleague asks for the record and is refused.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "tenant-isolation",
+      "title": "One customer never sees another's data",
+      "cfr": "164.312(a)(1), 164.308(a)(4)",
+      "safeguard": "technical",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "Each query on customer data is limited to one organisation, taken from the session. When the organisation is missing, the query finds no rows.",
+      "lookFor": "The tenant filter in each query, what happens when its value is empty, and a second barrier such as row-level security. Include jobs, webhooks, caches, files and search. An app for a single organisation passes; say so in the finding.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "minimum-necessary",
+      "title": "Responses carry only what the viewer needs",
+      "cfr": "164.502(b), 164.514(d)",
+      "safeguard": "privacy",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "The server shapes each response for the viewer. A field the screen hides is still disclosed when the response holds it.",
+      "lookFor": "Explicit field lists or mappers, against whole rows returned to the browser. Compare what an endpoint returns with what its screen shows. An internal patient id also counts when it reaches somebody who should not know who the patient is. Feature switches must be enforced on the server.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "access-ends",
+      "title": "Access ends when the right to it ends",
+      "cfr": "164.308(a)(3)(ii)(C)",
+      "safeguard": "administrative",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "When a person is deactivated, loses a role or a permission is withdrawn, their very next request is refused. Waiting for the next sign-in is too late.",
+      "lookFor": "Whether status, role and consent are read on each request or copied into a long-lived token or cache. What deactivation does to open sessions, API keys and shared links.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "service-boundary",
+      "title": "Each service checks its caller itself",
+      "cfr": "164.312(d)",
+      "safeguard": "technical",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "A service, job or webhook that receives a call proves who sent it. The network the call came through proves nothing.",
+      "lookFor": "Token audience and issuer checks in every service, webhook signatures with replay protection, secrets on job endpoints. A system credential should do only what the caller's own rights cannot, and name the record it reads.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "no-phi-in-messages",
+      "title": "No patient data in emails, texts and notifications",
+      "cfr": "164.502(b), 164.312(e)(1)",
+      "safeguard": "technical",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "A message leaves the system for good: it stays in mailboxes, lock screens and vendors' logs. It should carry a link that needs a sign-in.",
+      "lookFor": "Subjects, bodies and attachments of email, SMS, push and chat, and digests built from records. Initials with a surname, a location or a stage identify a person too. Follow each link in a message: what does somebody see who opens it without signing in?",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "exports-recorded",
+      "title": "Exports and downloads are controlled and recorded",
+      "cfr": "164.312(b), 164.312(a)(1)",
+      "safeguard": "technical",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "A copy that leaves the app is the hardest disclosure to trace, so it is authorised and logged as its own event.",
+      "lookFor": "CSV, PDF, print and file downloads. An export built in the browser leaves no record. Signed file links: how long they live and whether the bucket is private.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "session-tokens",
+      "title": "Session tokens are protected",
+      "cfr": "164.312(d), 164.312(a)(1)",
+      "safeguard": "technical",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "A stolen database copy must not contain live sessions, and signing out ends the session on the server.",
+      "lookFor": "Session, refresh and API tokens stored as hashes; tokens in URLs or localStorage; rotation at sign-in; server-side sign-out.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "malware-protection",
+      "title": "Uploaded files are checked",
+      "cfr": "164.308(a)(5)(ii)(B)",
+      "safeguard": "administrative",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "Files from outside are limited by type and size and scanned before anyone opens them.",
+      "lookFor": "Content checks and not only the file extension, a malware scan in the app or the storage, and whether files are served as downloads. No uploads: pass, with the search as evidence.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "abuse-protection",
+      "title": "Sign-in and public endpoints resist abuse",
+      "cfr": "164.308(a)(5)(ii)(C)",
+      "safeguard": "administrative",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "Repeated failed sign-ins and bulk requests are slowed down and noticed.",
+      "lookFor": "Rate limits and lockout on sign-in, password reset, one-time codes and public forms, in the app, the identity provider or a firewall. Whether failed sign-ins are logged and raise an alert.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "retention-disposal",
+      "title": "Data has a retention and disposal rule",
+      "cfr": "164.316(b)(2)(i), 164.310(d)(2)(i)",
+      "safeguard": "administrative",
+      "required": false,
+      "since": "2026-12-29",
+      "summary": "Required documentation is kept for six years, and patient data is disposed of on purpose. HIPAA sets no period for medical records: state law and contracts do.",
+      "lookFor": "Expiry settings for logs, backups and files, deletion jobs, soft deletes that never end, and a written rule for each kind of data.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "security-official",
+      "title": "A named security official",
+      "cfr": "164.308(a)(2)",
+      "safeguard": "administrative",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "One person is responsible for the security policies and their application.",
+      "lookFor": "Cannot be seen in code. A name or role in a document of the organisation.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "periodic-evaluation",
+      "title": "Security is re-evaluated regularly",
+      "cfr": "164.308(a)(8)",
+      "safeguard": "administrative",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "A technical and non-technical evaluation is repeated on a schedule and when the environment changes.",
+      "lookFor": "Cannot be seen in code alone. Dates of the last audits, and what triggers an extra one: a new role, a new vendor, a change of sign-in, an incident.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "physical-safeguards",
+      "title": "Devices and facilities are controlled",
+      "cfr": "164.310(a)-(d)",
+      "safeguard": "physical",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "The cloud provider covers its data centres; the organisation still covers laptops, phones, printed pages and disposal of media.",
+      "lookFor": "Cannot be seen in code. A device policy: disk encryption, screen lock, lost-device procedure, disposal.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "patient-rights",
+      "title": "Patients' requests can be answered",
+      "cfr": "164.524, 164.526, 164.528",
+      "safeguard": "privacy",
+      "required": true,
+      "since": "2026-12-29",
+      "summary": "A person can get a copy of their record, ask for a correction and get a list of disclosures. A business associate supports the covered entity in this, as the BAA says.",
+      "lookFor": "Whether one patient's data can be exported whole, and whether the log can list disclosures of it. Who answers such requests, and in what time.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "access-delegation",
+      "title": "Only an administrator can give access",
+      "cfr": "164.308(a)(4)(ii)(B)-(C)",
+      "safeguard": "administrative",
+      "required": false,
+      "since": "2026-12-29.2",
+      "summary": "Giving, widening and taking away access is a right of its own. Nobody can raise their own rights, and each change is recorded.",
+      "lookFor": "Every way to get access: invitations, role and permission edits, team membership, record sharing, support access, provisioning endpoints. Who may use it, can a person target themselves or a higher role, and does the record keep the old and the new value?",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "phi-integrity",
+      "title": "Patient data changes only by right, and leaves a trace",
+      "cfr": "164.312(c)(1), 164.312(c)(2)",
+      "safeguard": "technical",
+      "required": true,
+      "since": "2026-12-29.2",
+      "summary": "A wrong name, date or medication harms as much as a leak. Each change or deletion needs the right to make it and can be traced back to what was there before.",
+      "lookFor": "Each write to patient data: the right it checks, the old value it keeps, what happens when two people save at once. Look for a second road to the same field with a weaker check, bulk updates, imports, and deletions that keep nothing.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "deidentification",
+      "title": "Data called anonymous really is",
+      "cfr": "164.514(a)-(b)",
+      "safeguard": "privacy",
+      "required": true,
+      "since": "2026-12-29.2",
+      "summary": "Removing the name does not make a record anonymous. Dates, places, contacts, record numbers and small groups still point to a person, and until an expert or the full list of 18 identifiers clears it, the data is PHI.",
+      "lookFor": "Words such as \"anonymous\", \"de-identified\" or \"PHI-free\" in code, screens and documents, then the fields that really go out. Reports, benchmarks across customers, analytics, AI prompts and test copies. No such claim and no such flow: pass, with the search as evidence.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "disclosure-permission",
+      "title": "Other uses have the patient's permission",
+      "cfr": "164.508, 164.510(b)",
+      "safeguard": "privacy",
+      "required": true,
+      "since": "2026-12-29.2",
+      "summary": "Marketing, testimonials, sale of data and most uses beyond treatment, payment and operations need a signed authorization. What relatives are told depends on the patient's agreement.",
+      "lookFor": "Features that use patient or family contacts for reviews, campaigns or partners, and messages to relatives. Is the permission stored with its scope and end date, checked before each use, and can it be withdrawn?",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "security-policies",
+      "title": "Written security policies",
+      "cfr": "164.316(a), 164.316(b)(1)",
+      "safeguard": "administrative",
+      "required": true,
+      "since": "2026-12-29.2",
+      "summary": "The rules people follow (access, devices, passwords, sanctions, changes) are written down, kept up to date and known to those who follow them.",
+      "lookFor": "Cannot be seen in code alone. A dated set of policies with an owner. A runbook or a developer guide in the repository supports it but does not replace it.",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
+      "id": "incident-response",
+      "title": "Security incidents are handled by a plan",
+      "cfr": "164.308(a)(6)(ii)",
+      "safeguard": "administrative",
+      "required": true,
+      "since": "2026-12-29.2",
+      "summary": "Somebody is told, knows what to do, limits the harm and writes down what happened, for every incident and not only for a confirmed breach.",
+      "lookFor": "A plan with names or roles, an on-call contact and severity levels; alerts that reach a person; a record of past incidents or a rehearsal. A plan still marked as a draft is not in force.",
       "check": {
         "type": "manual"
       }

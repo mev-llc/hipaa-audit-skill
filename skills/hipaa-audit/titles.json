@@ -1,28 +1,187 @@
 {
   "_comment": "English and Ukrainian titles for the report, one per rule id of rules.json.",
-  "access-default-deny": { "en": "Patient data needs a signed-in user", "uk": "Дані пацієнтів лише після входу" },
-  "access-rbac": { "en": "Access is limited by role", "uk": "Доступ обмежений роллю" },
-  "unique-user-id": { "en": "Each person has their own account", "uk": "Кожна людина має власний акаунт" },
-  "emergency-access": { "en": "Emergency access procedure", "uk": "Процедура екстреного доступу" },
-  "auto-logoff": { "en": "Idle sessions end within 15 minutes", "uk": "Неактивна сесія завершується за 15 хвилин" },
-  "encryption-at-rest": { "en": "Stored patient data is encrypted", "uk": "Збережені дані пацієнтів зашифровані" },
-  "audit-controls": { "en": "Access to patient data is recorded", "uk": "Доступ до даних пацієнтів записується" },
-  "activity-review": { "en": "The activity log can be reviewed", "uk": "Журнал дій можна переглянути" },
-  "audit-integrity": { "en": "Audit records cannot be altered", "uk": "Записи аудиту неможливо змінити" },
-  "person-authentication": { "en": "Passwords are stored as slow hashes", "uk": "Паролі зберігаються повільним хешем" },
-  "password-policy": { "en": "Weak passwords are refused", "uk": "Слабкі паролі відхиляються" },
-  "mfa": { "en": "Multi-factor sign-in", "uk": "Багатофакторний вхід" },
-  "transmission-security": { "en": "Data travels only over TLS", "uk": "Дані передаються лише через TLS" },
-  "security-headers": { "en": "Security headers on every response", "uk": "Заголовки безпеки в кожній відповіді" },
-  "no-phi-in-logs": { "en": "No patient data in logs", "uk": "Немає даних пацієнтів у логах" },
-  "no-phi-in-urls": { "en": "No patient data in URLs", "uk": "Немає даних пацієнтів в URL" },
-  "no-phi-in-browser-storage": { "en": "No patient data stored in the browser", "uk": "Немає даних пацієнтів у сховищі браузера" },
-  "no-error-leakage": { "en": "Errors never show internals", "uk": "Помилки не розкривають внутрішні деталі" },
-  "synthetic-data-only": { "en": "Seed and test data are synthetic", "uk": "Тестові дані вигадані" },
-  "secrets-not-committed": { "en": "No secrets in the code", "uk": "Немає секретів у коді" },
-  "risk-analysis": { "en": "Risk analysis", "uk": "Аналіз ризиків" },
-  "workforce-training": { "en": "Security awareness training", "uk": "Навчання з безпеки" },
-  "contingency-backup": { "en": "Backups and disaster recovery", "uk": "Резервні копії та відновлення" },
-  "business-associates": { "en": "BAAs with every vendor that touches PHI", "uk": "BAA з кожним постачальником, що має доступ до PHI" },
-  "breach-notification": { "en": "Breach notification readiness", "uk": "Готовність повідомити про витік" }
+  "access-default-deny": {
+    "en": "Patient data needs a signed-in user",
+    "uk": "Дані пацієнтів лише після входу"
+  },
+  "access-rbac": {
+    "en": "Access is limited by role",
+    "uk": "Доступ обмежений роллю"
+  },
+  "unique-user-id": {
+    "en": "Each person has their own account",
+    "uk": "Кожна людина має власний акаунт"
+  },
+  "emergency-access": {
+    "en": "Emergency access procedure",
+    "uk": "Процедура екстреного доступу"
+  },
+  "auto-logoff": {
+    "en": "Idle sessions end within 15 minutes",
+    "uk": "Неактивна сесія завершується за 15 хвилин"
+  },
+  "encryption-at-rest": {
+    "en": "Stored patient data is encrypted",
+    "uk": "Збережені дані пацієнтів зашифровані"
+  },
+  "audit-controls": {
+    "en": "Access to patient data is recorded",
+    "uk": "Доступ до даних пацієнтів записується"
+  },
+  "activity-review": {
+    "en": "The activity log can be reviewed",
+    "uk": "Журнал дій можна переглянути"
+  },
+  "audit-integrity": {
+    "en": "Audit records cannot be altered",
+    "uk": "Записи аудиту неможливо змінити"
+  },
+  "person-authentication": {
+    "en": "Passwords are stored as slow hashes",
+    "uk": "Паролі зберігаються повільним хешем"
+  },
+  "password-policy": {
+    "en": "Weak passwords are refused",
+    "uk": "Слабкі паролі відхиляються"
+  },
+  "mfa": {
+    "en": "Multi-factor sign-in",
+    "uk": "Багатофакторний вхід"
+  },
+  "transmission-security": {
+    "en": "Data travels only over TLS",
+    "uk": "Дані передаються лише через TLS"
+  },
+  "security-headers": {
+    "en": "Security headers on every response",
+    "uk": "Заголовки безпеки в кожній відповіді"
+  },
+  "no-phi-in-logs": {
+    "en": "No patient data in logs",
+    "uk": "Немає даних пацієнтів у логах"
+  },
+  "no-phi-in-urls": {
+    "en": "No patient data in URLs",
+    "uk": "Немає даних пацієнтів в URL"
+  },
+  "no-phi-in-browser-storage": {
+    "en": "No patient data stored in the browser",
+    "uk": "Немає даних пацієнтів у сховищі браузера"
+  },
+  "no-error-leakage": {
+    "en": "Errors never show internals",
+    "uk": "Помилки не розкривають внутрішні деталі"
+  },
+  "synthetic-data-only": {
+    "en": "Seed and test data are synthetic",
+    "uk": "Тестові дані вигадані"
+  },
+  "secrets-not-committed": {
+    "en": "No secrets in the code",
+    "uk": "Немає секретів у коді"
+  },
+  "risk-analysis": {
+    "en": "Risk analysis",
+    "uk": "Аналіз ризиків"
+  },
+  "workforce-training": {
+    "en": "Security awareness training",
+    "uk": "Навчання з безпеки"
+  },
+  "contingency-backup": {
+    "en": "Backups and disaster recovery",
+    "uk": "Резервні копії та відновлення"
+  },
+  "business-associates": {
+    "en": "BAAs with every vendor that touches PHI",
+    "uk": "BAA з кожним постачальником, що має доступ до PHI"
+  },
+  "breach-notification": {
+    "en": "Breach notification readiness",
+    "uk": "Готовність повідомити про витік"
+  },
+  "record-ownership": {
+    "en": "A person opens only the records they are entitled to",
+    "uk": "Людина відкриває лише ті записи, на які має право"
+  },
+  "tenant-isolation": {
+    "en": "One customer never sees another's data",
+    "uk": "Один клієнт не бачить даних іншого"
+  },
+  "minimum-necessary": {
+    "en": "Responses carry only what the viewer needs",
+    "uk": "Відповідь містить лише потрібне глядачеві"
+  },
+  "access-ends": {
+    "en": "Access ends when the right to it ends",
+    "uk": "Доступ зникає разом із правом на нього"
+  },
+  "service-boundary": {
+    "en": "Each service checks its caller itself",
+    "uk": "Кожен сервіс сам перевіряє, хто його викликає"
+  },
+  "no-phi-in-messages": {
+    "en": "No patient data in emails, texts and notifications",
+    "uk": "Немає даних пацієнтів у листах, SMS і сповіщеннях"
+  },
+  "exports-recorded": {
+    "en": "Exports and downloads are controlled and recorded",
+    "uk": "Експорти й завантаження контрольовані й записані"
+  },
+  "session-tokens": {
+    "en": "Session tokens are protected",
+    "uk": "Токени сесій захищені"
+  },
+  "malware-protection": {
+    "en": "Uploaded files are checked",
+    "uk": "Завантажені файли перевіряються"
+  },
+  "abuse-protection": {
+    "en": "Sign-in and public endpoints resist abuse",
+    "uk": "Вхід і публічні адреси захищені від зловживань"
+  },
+  "retention-disposal": {
+    "en": "Data has a retention and disposal rule",
+    "uk": "Є правило зберігання й видалення даних"
+  },
+  "security-official": {
+    "en": "A named security official",
+    "uk": "Призначена відповідальна за безпеку особа"
+  },
+  "periodic-evaluation": {
+    "en": "Security is re-evaluated regularly",
+    "uk": "Безпеку регулярно переоцінюють"
+  },
+  "physical-safeguards": {
+    "en": "Devices and facilities are controlled",
+    "uk": "Пристрої та приміщення під контролем"
+  },
+  "patient-rights": {
+    "en": "Patients' requests can be answered",
+    "uk": "Можна виконати запити пацієнтів"
+  },
+  "access-delegation": {
+    "en": "Only an administrator can give access",
+    "uk": "Доступ надає лише адміністратор"
+  },
+  "phi-integrity": {
+    "en": "Patient data changes only by right, and leaves a trace",
+    "uk": "Дані пацієнта змінює лише той, хто має право, і це лишає слід"
+  },
+  "deidentification": {
+    "en": "Data called anonymous really is",
+    "uk": "Дані, названі анонімними, справді анонімні"
+  },
+  "disclosure-permission": {
+    "en": "Other uses have the patient's permission",
+    "uk": "На інше використання є дозвіл пацієнта"
+  },
+  "security-policies": {
+    "en": "Written security policies",
+    "uk": "Письмові політики безпеки"
+  },
+  "incident-response": {
+    "en": "Security incidents are handled by a plan",
+    "uk": "На інциденти безпеки реагують за планом"
+  }
 }

@@ -1,5 +1,6 @@
 {
-  "_comment": "Shape only: a real audit.json lists all 25 rules of rules.json. Every reader-facing text is { en, uk }.",
+  "_comment": "Shape only: a real audit.json lists every rule of rules.json. Every reader-facing text is { en, uk }; evidence.note may be a plain string.",
+  "catalog": "2026-12-29.2",
   "app": {
     "name": "Clinic intake",
     "commit": "a1b2c3d",
@@ -7,7 +8,9 @@
     "stack": {
       "en": "React frontend exported from Base44; data, auth and files on Base44 (@base44/sdk).",
       "uk": "React-фронтенд, експортований з Base44; дані, автентифікація і файли на Base44 (@base44/sdk)."
-    }
+    },
+    "version": 2,
+    "at": "2026-12-10T14:30+02:00"
   },
   "verdict": "not-ready",
   "summary": {
@@ -33,7 +36,46 @@
           "line": 48,
           "note": "localStorage.setItem('draft', JSON.stringify(patient))"
         }
-      ]
+      ],
+      "tracked": [],
+      "liveCheck": {
+        "state": "code-only"
+      }
+    },
+    {
+      "id": "record-ownership",
+      "status": "partial",
+      "severity": "high",
+      "finding": {
+        "en": "Staff see only the patients of their clinic on the list page, but the visit endpoint returns any visit by its id.",
+        "uk": "У списку персонал бачить лише пацієнтів своєї клініки, але ендпоінт візиту повертає будь-який візит за його id."
+      },
+      "fix": {
+        "en": "Check the clinic of the record on every read and write by id.",
+        "uk": "Перевіряти клініку запису при кожному читанні й записі за id."
+      },
+      "effort": "M",
+      "evidence": [
+        {
+          "file": "src/functions/getVisit.js",
+          "line": 14
+        }
+      ],
+      "tracked": [
+        {
+          "key": "APP-12",
+          "title": "Check the clinic when a visit is read",
+          "url": "https://example.com/browse/APP-12",
+          "covers": "part",
+          "left": {
+            "en": "Updating and deleting a visit by id.",
+            "uk": "Зміна й видалення візиту за id."
+          }
+        }
+      ],
+      "liveCheck": {
+        "state": "code-only"
+      }
     },
     {
       "id": "encryption-at-rest",
@@ -53,7 +95,10 @@
           "line": 3,
           "note": "base44.entities.Patient"
         }
-      ]
+      ],
+      "liveCheck": {
+        "state": "not-checked"
+      }
     },
     {
       "id": "risk-analysis",
@@ -86,7 +131,19 @@
           "file": "src/lib/auth.js",
           "line": 12
         }
-      ]
+      ],
+      "liveCheck": {
+        "state": "seen",
+        "where": {
+          "en": "test environment",
+          "uk": "тестове середовище"
+        },
+        "date": "2026-12-09",
+        "note": {
+          "en": "Two made-up users signed in with their own accounts; a second sign-up with the same email was refused.",
+          "uk": "Двоє вигаданих користувачів увійшли під власними акаунтами; повторну реєстрацію з тим самим email відхилено."
+        }
+      }
     }
   ],
   "extra": [
@@ -131,7 +188,8 @@
       "action": {
         "en": "Ask Base44 in writing; without a signed BAA, move PHI off the platform.",
         "uk": "Запитати Base44 письмово; без підписаного BAA винести PHI з платформи."
-      }
+      },
+      "signed": "unknown"
     },
     {
       "name": "Google Fonts",
@@ -230,6 +288,59 @@
     },
     {
       "id": "deadline"
+    }
+  ],
+  "versions": [
+    {
+      "version": 1,
+      "at": "2026-11-20T10:00+02:00",
+      "commit": "9f8e7d6",
+      "verdict": "not-ready",
+      "url": "https://example.com/report-1"
+    }
+  ],
+  "coverage": [
+    {
+      "surface": {
+        "en": "Emails and texts",
+        "uk": "Листи й SMS"
+      },
+      "state": "partly",
+      "note": {
+        "en": "Templates are kept at the vendor and were not seen.",
+        "uk": "Шаблони зберігаються в постачальника, їх не бачили."
+      }
+    }
+  ],
+  "claims": [
+    {
+      "claim": {
+        "en": "The export page is open without sign-in.",
+        "uk": "Сторінка експорту відкрита без входу."
+      },
+      "result": "refuted",
+      "rule": "access-default-deny",
+      "reason": {
+        "en": "The route has no check of its own, but the layout above it redirects anyone without a session, and the export endpoint checks the session too.",
+        "uk": "Сам маршрут перевірки не має, але макет над ним перенаправляє всіх без сесії, і ендпоінт експорту теж перевіряє сесію."
+      },
+      "evidence": [
+        {
+          "file": "src/layouts/Staff.jsx",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "claim": {
+        "en": "Deleted patients stay in the file storage.",
+        "uk": "Файли видалених пацієнтів лишаються у сховищі."
+      },
+      "result": "unsure",
+      "reason": {
+        "en": "The code deletes the record only; whether the platform removes its files is not visible. Delete a made-up patient in a test environment and look at the storage.",
+        "uk": "Код видаляє лише запис; чи прибирає платформа його файли, не видно. Видалити вигаданого пацієнта в тестовому середовищі й подивитися у сховище."
+      }
     }
   ]
 }
