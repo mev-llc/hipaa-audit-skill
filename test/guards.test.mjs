@@ -37,9 +37,9 @@ test("another person's record is reported by its status and by its content", asy
 
 test('risky source lines are reported, safe ones are not', () => {
   const found = (text) => riskySource([{ file: 'a.js', text }]).length;
-  for (const bad of ["localStorage.setItem('draft', form)", "url.searchParams.set('phone', phone)", 'fetch(`/s?lastName=${q}`)', 'logger.info("saved", req.body)', 'console.log(patient)'])
+  for (const bad of ["localStorage.setItem('draft', form)", "url.searchParams.set('phone', phone)", 'fetch(`/s?lastName=${q}`)', 'logger.info("saved", req.body)', 'console.log(patient)', 'console.log(`saved ${patient}`)', "console.log('patient', patient)"])
     assert.equal(found(bad), 1, bad);
-  for (const good of ["localStorage.getItem('lang')", 'fetch(`/forms/${id}?page=2`)', 'logger.info("saved", patient.id)', 'logger.info("saved", patientId)'])
+  for (const good of ["localStorage.getItem('lang')", 'fetch(`/forms/${id}?page=2`)', 'logger.info("saved", patient.id)', 'logger.info("saved", patientId)', "console.error('[patient-intake] failed:', code)", 'console.warn(`patient list: ${count}`)'])
     assert.equal(found(good), 0, good);
 });
 

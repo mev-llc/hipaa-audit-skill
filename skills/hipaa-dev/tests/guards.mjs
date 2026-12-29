@@ -83,6 +83,10 @@ const PATTERNS = [
   ['whole object in a log', /\b(?:console|logger|log)\s*\.\s*(?:log|info|warn|error|debug)\s*\([^)]*\b(?:req(?:uest)?\.body|patient|formData)\b(?!\s*\??\.\s*id\b|Id\b)/i],
 ];
 
+// A log line may mention a patient in its fixed text; only what is put into it counts.
+const withoutFixedText = (line) =>
+  line.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/`(?:[^`\\]|\\.)*`/g, (text) => (text.match(/\$\{[^}]*\}/g) ?? []).join(' '));
+
 // Reads source lines for known risky forms. `files` is [{ file, text }]. `allow` maps "file: problem: the trimmed line" to the reason it is fine.
 // It knows only these forms and cannot follow a value through variables: the canary checks above are the stronger ones.
 export function riskySource(files, allow = {}) {
@@ -92,7 +96,7 @@ export function riskySource(files, allow = {}) {
   for (const { file, text } of files)
     text.split('\n').forEach((line, i) => {
       for (const [problem, pattern] of PATTERNS) {
-        if (!pattern.test(line)) continue;
+        if (!pattern.test(problem === 'whole object in a log' ? withoutFixedText(line) : line)) continue;
         const key = `${file}: ${problem}: ${line.trim()}`;
         if (String(allow[key] ?? '').trim()) used.add(key);
         else problems.push(`${file}:${i + 1} ${problem}`);
