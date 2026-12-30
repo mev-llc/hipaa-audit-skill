@@ -78,7 +78,9 @@ Run the tests with `node --test test/*.test.mjs skills/hipaa-dev/tests/*.test.mj
 
 ## Who made it
 
-[MEV](https://mev.com), a custom software development company.
+This tool was developed by [MEV](https://mev.com), a custom software engineering company with 20 years of [healthcare software development](https://mev.com/solutions/healthcare-software-development) experience.
+
+MEV uses the tool as part of its [vibe-coded healthcare app hardening and migration services](https://mev.com/solutions/healthcare-software-development/vibe-coded-healthcare-app-to-production) to assess technical risks and scope the engineering work needed before production.
 
 ## License
 
