@@ -30,10 +30,10 @@ export function expectedVerdict(audit, catalog) {
   const req = new Set(rulesFor(audit, catalog).filter((r) => r.required).map((r) => r.id));
   const rs = audit.rules ?? [], vs = (audit.vendors ?? []).filter(inScope);
   if (rs.some((r) => r.status === 'fail' && req.has(r.id)) ||
-      vs.some((v) => v.seesPhi === 'yes' && v.contract !== 'customer' && v.baa !== 'available'))
+      vs.some((v) => v.seesPhi === 'yes' && v.contract !== 'customer' && !v.exempt && v.baa !== 'available'))
     return 'not-ready';
   if (rs.some((r) => ['fail', 'partial', 'unknown'].includes(r.status)) ||
-      vs.some((v) => v.seesPhi !== 'no' && !covered(v)) ||
+      vs.some((v) => v.seesPhi !== 'no' && !v.exempt && !covered(v)) ||
       (audit.extra ?? []).some((x) => inScope(x) && x.severity === 'high'))
     return 'gaps';
   return 'ready-to-confirm';
@@ -150,6 +150,8 @@ export function validate(audit, catalog, titles, intake) {
       text(r.fix, `${w}.fix`);
       if (r.status !== 'ask') oneOf(r.effort, EFFORT, `${w}.effort`);
     }
+    if (r.severity === undefined && ['fail', 'partial'].includes(r.status) && (audit.catalog ?? catalog.version) >= '2026-12-30')
+      errs.push(`${w}: a ${r.status} needs a severity: ${SEVERITY.join(', ')}`);
     if (r.severity !== undefined) {
       oneOf(r.severity, SEVERITY, `${w}.severity`);
       if (['pass', 'ask'].includes(r.status)) errs.push(`${w}: a "${r.status}" has no severity`);
@@ -157,9 +159,9 @@ export function validate(audit, catalog, titles, intake) {
     tracked(r, w);
     const ev = evidence(r.evidence, w);
     liveCheck(r, w, ev);
-    if (['pass', 'partial', 'fail'].includes(r.status) && !ev.length)
-      errs.push(`${w}: a ${r.status} needs evidence: a file and line, or the pattern searched`);
-    if (r.status === 'pass' && manual.has(r.id) && !ev.some((e) => e.file || e.stated))
+    if (['pass', 'partial', 'fail'].includes(r.status) && !ev.length && r.liveCheck?.state !== 'seen')
+      errs.push(`${w}: a ${r.status} needs evidence: a file and line, the pattern searched, or a live check that was seen`);
+    if (r.status === 'pass' && manual.has(r.id) && !ev.some((e) => e.file || e.stated) && r.liveCheck?.state !== 'seen')
       errs.push(`${w}: a manual rule passes only on code that shows it (a file) or an answer (stated), else it is "ask"`);
     if (r.status === 'ask' && ev.some((e) => e.stated))
       errs.push(`${w}: an answered question is no longer "ask": judge it pass, partial or fail on the answer`);
@@ -190,10 +192,11 @@ export function validate(audit, catalog, titles, intake) {
     oneOf(v.seesPhi, SEES, `${w}.seesPhi`);
     oneOf(v.baa, BAA, `${w}.baa`);
     deployment(v, w);
-    if (v.seesPhi !== 'no' && (v.signed !== undefined || (audit.catalog ?? catalog.version) >= '2026-12-29')) oneOf(v.signed, SIGNED, `${w}.signed`);
+    if (v.seesPhi !== 'no' && !v.exempt && (v.signed !== undefined || (audit.catalog ?? catalog.version) >= '2026-12-29')) oneOf(v.signed, SIGNED, `${w}.signed`);
     if (v.signed === 'yes' && !v.signedSource) errs.push(`${w}: signed "yes" needs signedSource: who said so or which document shows it`);
     if (v.contract !== undefined) oneOf(v.contract, ['us', 'customer'], `${w}.contract`);
-    if (v.seesPhi !== 'no' && v.baa === 'not-needed') errs.push(`${w}: not-needed is only for seesPhi "no"`);
+    if (v.exempt !== undefined && (v.exempt !== 'treatment' || v.baa !== 'not-needed' || !v.note)) errs.push(`${w}: exempt is only "treatment", with baa "not-needed" and a note that says why`);
+    if (v.seesPhi !== 'no' && v.baa === 'not-needed' && !v.exempt) errs.push(`${w}: not-needed is only for seesPhi "no", or with exempt "treatment"`);
     const url = v.baaSource?.url ?? '';
     if (url && !/^https:\/\/[^\s/]+\.[^\s/]+/.test(url)) errs.push(`${w}: baaSource.url "${url}" is not an https URL`);
     if (['available', 'not-offered'].includes(v.baa) && !url) errs.push(`${w}: baa "${v.baa}" needs baaSource.url`);
@@ -205,6 +208,7 @@ export function validate(audit, catalog, titles, intake) {
   for (const [i, m] of (audit.migration ?? []).entries()) {
     text(m.text, `migration[${i}].text`);
     oneOf(m.effort, EFFORT, `migration[${i}].effort`);
+    if (m.stage !== undefined) oneOf(m.stage, ['stop', 'close', 'prove'], `migration[${i}].stage`);
   }
   if (!errs.length) {
     const want = expectedVerdict(audit, catalog);
@@ -389,7 +393,7 @@ const n=s=>by(s).length;
 const groups=['technical','administrative','physical','privacy','breach'].map(g=>{const rs=rules.filter(r=>r.safeguard===g);if(!rs.length)return'';
 return '<div class="group"><h3>'+t.sg[g]+'</h3><div class="cells">'+rs.map(r=>'<a class="cell s-'+r.status+'" href="#r-'+esc(r.id)+'"><small>'+t.st[r.status]+(r.severity==='high'?' · <b>'+t.rsev.high+'</b>':'')+'</small>'+tx(r.title)+'</a>').join('')+'</div></div>'}).join('');
 const V=(A.vendors||[]).slice().sort((a,b)=>['yes','maybe','no'].indexOf(a.seesPhi)-['yes','maybe','no'].indexOf(b.seesPhi));
-const vend=V.length?'<table class="stack"><thead><tr>'+t.th.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+V.map(v=>'<tr><td><b>'+esc(v.name)+'</b>'+dep(v)+(v.via?'<br>'+t.via+' '+esc(v.via):'')+(v.evidence||[]).map(x=>'<br><code>'+esc(typeof x==='string'?x:(x.file||'')+(x.line?':'+x.line:''))+'</code>').join('')+'</td><td>'+tx(v.purpose)+'</td><td>'+t.sees[v.seesPhi]+'</td><td><span class="baa-'+v.baa+'">'+t.baa[v.baa]+'</span>'+(v.seesPhi!=='no'&&v.signed?'<br><b>'+t.signed[v.signed]+'</b>':'')+(v.contract==='customer'?'<br>'+t.cust:'')+(v.note?'<br>'+tx(v.note):'')+(host(v.baaSource?.url)?'<br><a href="'+esc(v.baaSource.url)+'" rel="noopener">'+esc(host(v.baaSource.url))+'</a>, '+t.checked+' '+esc(v.baaSource.checked||''):'')+'</td><td>'+tx(v.action)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">'+t.none+'</p>';
+const vend=V.length?'<table class="stack"><thead><tr>'+t.th.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+V.map(v=>'<tr><td><b>'+esc(v.name)+'</b>'+dep(v)+(v.via?'<br>'+t.via+' '+esc(v.via):'')+(v.evidence||[]).map(x=>'<br><code>'+esc(typeof x==='string'?x:(x.file||'')+(x.line?':'+x.line:''))+'</code>').join('')+'</td><td>'+tx(v.purpose)+'</td><td>'+t.sees[v.seesPhi]+'</td><td><span class="baa-'+v.baa+'">'+t.baa[v.baa]+'</span>'+(v.seesPhi!=='no'&&!v.exempt&&v.signed?'<br><b>'+t.signed[v.signed]+'</b>':'')+(v.contract==='customer'?'<br>'+t.cust:'')+(v.note?'<br>'+tx(v.note):'')+(host(v.baaSource?.url)?'<br><a href="'+esc(v.baaSource.url)+'" rel="noopener">'+esc(host(v.baaSource.url))+'</a>, '+t.checked+' '+esc(v.baaSource.checked||''):'')+'</td><td>'+tx(v.action)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">'+t.none+'</p>';
 const extra=(A.extra||[]).map(x=>'<div class="item"><div><h3>'+tx(x.title)+'</h3><div class="badges"><span class="badge st b-'+(x.severity==='high'?'fail':x.severity==='medium'?'partial':'unknown')+'">'+t.sev[x.severity]+'</span>'+dep(x)+'</div></div><div>'+(x.finding?'<p>'+tx(x.finding)+'</p>':'')+'<p><span class="lbl">'+t.fix+'.</span> '+tx(x.fix)+'</p>'+trk(x)+ev(x)+'</div></div>').join('');
 const sec=[['about',t.about],['gaps',t.gaps],['unknown',t.unk],['ask',t.ask],...(extra?[['extra',t.extra]]:[]),...(A.claims?.length?[['claims',t.claims]]:[]),['vendors',t.vend],['migration',t.mig],['pass',t.pass],['method',t.method]];
 document.getElementById('app').innerHTML=
@@ -397,7 +401,7 @@ document.getElementById('app').innerHTML=
 +'<div class="hero"><div><h1>'+esc(A.app.name)+': '+t.v[A.verdict].toLowerCase()+'</h1><p class="lead">'+tx(A.summary)+'</p>'+(C.realPhi?.choice==='yes'&&A.verdict!=='ready-to-confirm'?'<p class="urgent">'+t.urgent+'</p>':'')+'</div>'
 +'<div><div class="tally" role="img" aria-label="'+STATUSES_TXT()+'">'+['fail','partial','unknown','ask','pass'].map(s=>n(s)?'<i style="width:'+(n(s)/rules.length*100)+'%;background:'+color[s]+(s==='ask'?';opacity:.45':'')+'"></i>':'').join('')+'</div>'
 +'<div class="count">'+['fail','partial','unknown','ask','pass'].map(s=>'<a href="#'+({fail:'gaps',partial:'gaps',unknown:'unknown',ask:'ask',pass:'pass'})[s]+'" style="border-color:'+color[s]+'"><b>'+n(s)+'</b>'+t.st[s]+'</a>').join('')+'</div>'
-+'<p class="vp">'+t.vtally(V.filter(v=>v.deployment!=='other'&&v.seesPhi!=='no'&&!(v.baa==='available'&&(v.signed===undefined||v.signed==='yes'))).length,V.filter(v=>v.deployment!=='other'&&v.seesPhi!=='no').length)+'</p></div></div>'
++'<p class="vp">'+t.vtally(V.filter(v=>v.deployment!=='other'&&v.seesPhi!=='no'&&!v.exempt&&!(v.baa==='available'&&(v.signed===undefined||v.signed==='yes'))).length,V.filter(v=>v.deployment!=='other'&&v.seesPhi!=='no'&&!v.exempt).length)+'</p></div></div>'
 +verNav()+'<p class="meta">'+esc(A.app.date)+(A.app.commit?' · '+t.commit+' <code>'+esc(A.app.commit)+'</code>':'')+' · '+t.stack+': '+tx(A.app.stack)+'</p></div></header>'
 +'<nav class="scroll" aria-label="Sections">'+sec.map(([id,l])=>'<a href="#'+id+'">'+l+'</a>').join('')+'</nav>'
 +'<section class="band pane"><div class="wrap"><h2>'+t.score+'</h2><p class="sub">'+t.scoreSub(rules.length)+'</p>'+liveTally()

@@ -1,6 +1,6 @@
 ---
 name: hipaa-audit
-description: Audit an existing healthcare app's code against a catalog of 46 controls (drawn from the Security, Privacy and Breach Notification Rules), check every third-party service it uses for a BAA, and publish a bilingual (EN/UK) report page with evidence, gaps, fixes and migration scope. Use when someone asks to assess, audit or gap-check an app for HIPAA, to scope a migration of a vibe-coded app (Base44, Lovable, Bolt, Replit, Firebase, Supabase) to a HIPAA-compliant setup, or asks "is this app HIPAA compliant", "які HIPAA гепи в цій апці", "перевір апку на HIPAA", even if they don't name the skill.
+description: Audit an existing healthcare app's code against a catalog of 49 controls (drawn from the HIPAA Security, Privacy and Breach Notification Rules), check every third-party service it uses for a BAA, and publish a bilingual (EN/UK) report page with evidence, gaps, fixes and migration scope. Use when someone asks to assess, audit or gap-check an app for HIPAA, to scope a migration of a vibe-coded app (Base44, Lovable, Bolt, Replit, Firebase, Supabase) to a HIPAA-compliant setup, or asks "is this app HIPAA compliant", "які HIPAA гепи в цій апці", "перевір апку на HIPAA", even if they don't name the skill.
 ---
 
 # HIPAA audit of an existing app
@@ -9,10 +9,9 @@ You audit someone else's app by reading its code. The result is a report page th
 in place, what is missing, which vendors need a BAA, and what a migration has to cover. It is a gap assessment, not a
 certification and not legal advice; the page says so.
 
-Files beside this skill: `rules.json` (the catalog),
-`titles.json` (the stack-neutral EN/UK titles the page shows), `intake.json` (the questions about the app the audit
-must have answered before it reads code), `render.mjs` (checks your findings and turns them into
-the page), `audit.example.json` (the shape of the findings).
+Files beside this skill: `rules.json` (the catalog), `titles.json` (the stack-neutral EN/UK titles the page shows),
+`intake.json` (the questions about the app the audit must have answered before it reads code), `render.mjs` (checks your
+findings and turns them into the page), `audit.example.json` (the shape of the findings).
 
 ## Ground rules
 
@@ -109,6 +108,8 @@ Statuses:
 - `pass`: the code shows the whole control in place for all PHI found in step 1.
 - `partial`: in place for some of it, or weaker than the rule (a 30-minute timeout, an 8-character minimum).
 - `fail`: absent, or the code contradicts it (PHI in `localStorage`, `console.log(patient)`, an open endpoint).
+  Between the two: one place that gives PHI to somebody without a right to it makes the rule `fail`, however well the other
+  places are built. A gap that only weakens the control (a few actions missing from the log, one error text) is `partial`.
 - `unknown`: the control, or the part of it that matters, lives outside the code you have (hosting TLS, disk
   encryption, the BaaS's own audit log); say where and what to ask. A control split between code and hosting is `fail`
   or `partial` when the code part falls short, else `unknown`, with the finding saying the code part is fine.
@@ -127,22 +128,30 @@ For each rule write `finding` (what you saw, one or two sentences), `fix` (what 
 the question itself for `ask`; none for `pass`), `effort` (`S` under a day, `M` days, `L` a week or more; none for
 `pass` and `ask`) and `evidence`. Name files relative to the audited root.
 
-Two optional fields say more about a rule:
-- `severity` (`high`, `medium`, `low`; not for `pass` and `ask`): how bad the finding is, whatever the status. Set it when the
-  status hides it, such as a PHI leak inside a `partial`; the page lists `high` gaps first. It does not change the verdict.
+Two fields say more about a rule:
+- `severity` (`high`, `medium`, `low`; required for `fail` and `partial`, not used for `pass` and `ask`): how bad the finding is,
+  whatever the status. The page and the client document put `high` gaps first. It does not change the verdict.
 - `liveCheck`: `{ "state" }`, where `seen` means someone tried the control in a running environment (add `where` and `note`,
   both `{ en, uk }`, for the environment and what was seen, and `date`), `code-only` means it was only read in code, and
-  `not-checked` means neither. Reading code, tests or infrastructure templates is never `seen`.
+  `not-checked` means neither. Reading code, tests or infrastructure templates is never `seen`. A `seen` check is evidence by
+  itself, so a control that lives only on the hosting (TLS, headers) can be judged on it. It needs a person who made the check and
+  told you; you do not probe the running app yourself.
 
 Look beyond the catalog only for things a HIPAA reviewer would flag and no rule covers (PHI sent to an analytics or AI
-service, a public storage bucket, an admin page without a role check). Put them in `extra` with a `severity`
+service, a public storage bucket, an admin page without a role check, test and production sharing one cloud account, a public site or store page that promises what the code does not do, such as
+"end-to-end encryption" or "HIPAA certified").
+Stricter rules than HIPAA may also apply, such as 42 CFR Part 2 for substance-use treatment records or a state law: when the
+data suggests one, add a `low` finding that says what to ask, and do not judge it. Put them in `extra` with a `severity`
 (`high`, `medium`, `low`), a `finding`, a `fix` and evidence, at most 15. Report one cause once, with
-the full list of places where it shows.
+the full list of places where it shows. When one cause breaks several rules, explain it in full under the rule it breaks most
+directly, and in the others say in one sentence what it means there.
 
 Severity means the same everywhere:
 - `high`: PHI reaches somebody who has no right to it, or a stranger, or there is a working way to gain such access; or PHI
   can be changed or lost without a trace.
 - `medium`: one more mistake, a stolen credential or a rare condition has to happen first; or a record of access is missing.
+- For example: PHI in the host's logs or on a shared computer is `medium`, and `high` when the host has no BAA or anybody can
+  reach the place.
 - `low`: no PHI is exposed; the finding helps an attacker, weakens a second barrier or makes a later mistake easier.
 
 When you can read the project's tracker, look for a ticket for every gap and set `tracked`: a list of
@@ -152,7 +161,8 @@ Read the ticket, not only its title: `"covers": "full"` or `"part"` on an entry 
 
 **Verify before you write.** Read the code path of every `fail`, `pass` and `high` finding again from the entry point,
 trying to refute it: a check higher up, a caller that never sends the value, a build that leaves the file out. Drop a
-claim when you would not defend it to the team that wrote the code. Record a dropped claim that somebody could raise again in `claims`: `{ "claim",
+claim when you would not defend it to the team that wrote the code. Code that nothing calls is judged as if it ran, the finding says that no caller was found, and `claims` gets an
+`unsure` entry. Record a dropped claim that somebody could raise again in `claims`: `{ "claim",
 "result", "reason", "rule", "evidence" }`, with `result` `refuted` or `unsure`; `rule` (a rule id) and `evidence` are
 optional. An `unsure` claim is not cleared: its `reason` says what would settle it. Reading cannot prove how the app
 behaves: recommend a live check of the access findings with one synthetic account per role, in a test environment and
@@ -168,6 +178,12 @@ List every outside service the app talks to. Sources: dependencies (`package.jso
 for names), SDK imports, hostnames and API base URLs in code, env variable names, hosting config (`vercel.json`,
 `netlify.toml`, `firebase.json`, Dockerfiles, CI files), script tags and analytics snippets in HTML, email, SMS,
 payment, storage, error tracking, analytics, session replay, AI and LLM APIs, maps, video.
+
+Four kinds are easy to miss, because no dependency names them:
+- **Built into the phone or browser:** speech recognition, which may send audio to Apple or Google; push delivery; cloud backup.
+- **The system this app replaced:** as long as it holds records or sends exports, it is a vendor with PHI.
+- **Mailboxes and chats that receive exports,** personal ones above all.
+- **A vendor the client's own register marks as getting no PHI:** check that against what the code sends.
 
 Also list the services behind a relay or gateway the app calls (the email provider behind a "send email" API, the
 payment processor behind a checkout service): one row each, with `via` naming the relay, and in `note` who holds the
@@ -188,7 +204,9 @@ HIPAA page, legal terms), searching for "<vendor> HIPAA BAA". Record `baa`:
   add-on, or cover only some products).
 - `not-offered`: the vendor says it does not sign BAAs or is not for PHI.
 - `unknown`: nothing clear on the vendor's own pages; put the page you searched in `baaSource` if there was one.
-- `not-needed`: only for `seesPhi: no`.
+- `not-needed`: for `seesPhi: no`; also for a provider that gets the data to treat the patient, such as a lab or a pharmacy
+  (164.502(e)(1)(ii)(A)): then set `exempt: "treatment"` and say in `note` why. No other exemption is yours to grant: a vendor that
+  calls itself a "conduit" stays `unknown`.
 Put the page in `baaSource.url` and today's date in `baaSource.checked`. A third-party article is not a source; when it
 is all you found, `baa` stays `unknown` and the note says what it claimed. In `action` say what to do: sign it on plan
 X, configure it to keep PHI out (scrubbing, no session replay on record pages), or replace it.
@@ -200,7 +218,9 @@ clinic reads its mail in), set `contract: "customer"`.
 ### 4. Verdict and migration scope
 
 `realPhi` answered `yes` makes the page say the gaps are live exposure; write the summary and the migration order with
-that urgency (stop the bleeding first: BAAs or moving PHI off a vendor without one, then the code).
+that urgency (stop the bleeding first: BAAs or moving PHI off a vendor without one, then the code). When a finding shows that real
+patient data may already have reached somebody without a right to it, the first item in `stop` is to decide, with counsel, whether
+it was a breach (164.402) and who must be told: the 60 days run from the day it was discovered, and this report may be that day.
 
 `verdict` follows from the findings, and `render.mjs` refuses a file where it does not:
 - `not-ready`: a rule with `required: true` in `rules.json` is `fail`, or a `seesPhi: yes` vendor has any `baa` but
@@ -209,7 +229,12 @@ that urgency (stop the bleeding first: BAAs or moving PHI off a vendor without o
   `extra` finding is `high`.
 - `ready-to-confirm`: otherwise; only `ask` items remain. `summary`: three or four sentences, the decision first, for a reader who stops there.
 
-`migration`: the work items a move to a HIPAA-ready setup needs, ordered, each one sentence with an effort letter. For a
+`migration`: the work items a move to a HIPAA-ready setup needs, ordered, each one sentence with an effort letter and a `stage`:
+`stop` (patient data can reach somebody without a right to it), `close` (a control is missing) or `prove` (papers, tests, records).
+Every `high` finding has its fix in `stop`, or the item says why it has to wait. The client document opens with the `stop` items in
+your order, so put the most urgent first and write each so that it is clear without the finding.
+Write every `finding` so that it is clear without the control's title, and the `fix` of an `unknown` or an `ask` as a request to the
+client: both land in the client document that way. An `extra` takes an `effort` letter too. For a
 hosted builder (Base44 and the like), the honest first item is usually rebuilding the backend (data, auth, storage,
 functions) on infrastructure under BAA, since the platform's backend cannot be exported. Real patient data is moved
 outside any builder or preview tool; say so when the plan needs a data migration.
@@ -241,6 +266,18 @@ node <this skill's folder>/render.mjs <scratchpad>/audit.json <scratchpad>/hipaa
 The script refuses a findings file that misses a rule or uses an unknown status; fix the file and run it again. Then
 publish `hipaa-audit.html` as an artifact (publish_files, title "HIPAA audit: <app name>, version <n>", icon `shield`). Where no
 artifact tool is available, give the user the file's full path.
+
+**The client document.** The page is for people who fix the code. Somebody who decides reads a shorter text, laid out as a proposal:
+the summary, what to do first, what works, what has to change, the vendors, the plan in stages and what the client has to provide.
+Write it from the same findings, with the page's link when there is one:
+
+```bash
+node <this skill's folder>/document.mjs <scratchpad>/audit.json <scratchpad>/document [<https link to the page>]
+```
+
+It makes `hipaa-report.en.md` and `hipaa-report.uk.md`. With a tool for editable documents (Claude Docs, Google Docs), create one
+private document with an "English" and a "Українська" tab from them, word for word: a change to a finding goes into `audit.json`
+first, then both outputs are made again. Without such a tool, give the user the two files. Never share either yourself.
 
 ### 6. Reply
 

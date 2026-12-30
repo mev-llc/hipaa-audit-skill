@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { document as clientDocument } from '../skills/hipaa-audit/document.mjs';
 import { render, validate } from '../skills/hipaa-audit/render.mjs';
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -63,6 +64,48 @@ test('reading code does not count as a live check', () => {
   const audit = example();
   audit.rules[0].liveCheck = { state: 'code-only', date: '2026-12-29' };
   assert.match(validate(audit, catalog, titles, intake).join('\n'), /reading code is not a live check/);
+});
+
+test('a control seen in a running environment needs no evidence from the code', () => {
+  const audit = example();
+  const rule = audit.rules.find((r) => r.id === 'transmission-security');
+  rule.evidence = [];
+  assert.match(validate(audit, catalog, titles, intake).join('\n'), /transmission-security.*needs evidence/);
+  const words = { en: 'Seen.', uk: 'Перевірено.' };
+  rule.liveCheck = { state: 'seen', where: words, note: words, date: '2026-12-29' };
+  assert.deepEqual(validate(audit, catalog, titles, intake), []);
+});
+
+test('the committed client documents are up to date and hold every finding', () => {
+  for (const lang of ['en', 'uk']) {
+    const text = clientDocument(example(), catalog, titles, intake, lang);
+    assert.equal(readFileSync(new URL(`../examples/hipaa-report.${lang}.md`, import.meta.url), 'utf8'), text);
+    for (const rule of example().rules.filter((r) => ['fail', 'partial'].includes(r.status))) assert.ok(text.includes(rule.finding[lang].slice(0, 20)), rule.id);
+    for (const rule of example().rules.filter((r) => ['unknown', 'ask'].includes(r.status))) assert.ok(text.includes(rule.fix[lang].slice(0, 20)), rule.id);
+  }
+});
+
+test('text from the audited app cannot break the client document', () => {
+  const audit = example();
+  audit.vendors[0].name = 'A | [b](https://evil.example)\n# c';
+  assert.ok(clientDocument(audit, catalog, titles, intake, 'en').includes('**A \\| \\[b\\](https://evil.example) \\# c**'));
+});
+
+test('a gap needs a severity', () => {
+  const audit = example();
+  delete audit.rules.find((r) => r.status === 'fail').severity;
+  assert.match(validate(audit, catalog, titles, intake).join('\n'), /needs a severity/);
+});
+
+test('a lab that treats the patient needs no BAA, and no other vendor can claim that', () => {
+  const words = { en: 'It treats the patient.', uk: 'Вона лікує пацієнта.' };
+  const lab = { name: 'Example Lab', purpose: words, seesPhi: 'yes', baa: 'not-needed', exempt: 'treatment', note: words, action: words };
+  const audit = example();
+  audit.vendors.push(lab);
+  assert.deepEqual(validate(audit, catalog, titles, intake), []);
+  assert.match(draw(audit), /2 of 2 vendors/);
+  audit.vendors.push({ ...lab, exempt: 'conduit' });
+  assert.match(validate(audit, catalog, titles, intake).join('\n'), /exempt is only "treatment"/);
 });
 
 test('the README and the plugin name the real number of controls', () => {

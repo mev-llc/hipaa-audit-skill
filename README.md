@@ -1,6 +1,6 @@
 # HIPAA audit skill for Claude Code
 
-Point it at the code of a healthcare app. It checks 46 controls from the HIPAA Security, Privacy and Breach Notification Rules, looks up whether each vendor signs a BAA, and builds a report page in English and Ukrainian.
+Point it at the code of a healthcare app. It checks 49 controls from the HIPAA Security, Privacy and Breach Notification Rules, looks up whether each vendor signs a BAA, and writes two reports in English and Ukrainian: a page with the evidence for the people who fix the code, and a shorter document with a staged plan for the people who decide.
 
 ![The report for a made-up app](examples/report.png)
 
@@ -14,7 +14,13 @@ Point it at the code of a healthcare app. It checks 46 controls from the HIPAA S
 - Every outside service, whether it can receive patient data, and its BAA position with a link to the vendor's page.
 - The work left, in order, and what changed since the previous version of the report.
 
-The report in the picture is for an app that does not exist: [`examples/report.html`](examples/report.html).
+The report in the picture is for an app that does not exist: [`examples/report.html`](examples/report.html). The client document for the same app: [English](examples/hipaa-report.en.md), [Ukrainian](examples/hipaa-report.uk.md).
+
+## How well it works
+
+We planted 24 problems and 8 false trails in a small made-up app and ran the skill on it without the answers. The app, the answers, the results and what they do not prove are in [`bench`](bench/README.md).
+
+Some controls cannot be seen in code: training, signed BAAs, policies, a restore that was really tested. The skill asks about them and never guesses a pass.
 
 ## Install
 
@@ -58,9 +64,11 @@ The tests send a made-up patient through your code and fail when the name shows 
 | File | What it holds |
 |---|---|
 | `skills/hipaa-audit/SKILL.md` | the steps |
-| `skills/hipaa-audit/rules.json` | the 46 controls |
+| `skills/hipaa-audit/rules.json` | the 49 controls |
 | `skills/hipaa-audit/intake.json` | the questions asked first |
 | `skills/hipaa-audit/render.mjs` | checks the findings and builds the page |
+| `skills/hipaa-audit/document.mjs` | writes the client document |
+| `bench` | a made-up app to test the skill on |
 | `skills/hipaa-dev/rules.md` | the rules for building |
 | `skills/hipaa-dev/tests` | the guard tests and a sample |
 

@@ -57,7 +57,15 @@ rules = [
  rule("disclosure-permission","ask",("No use beyond care was found in the code.","Іншого використання, крім лікування, у коді не знайдено."),[N("marketing|consent in api/ and web/","nothing found")],("Will patient contacts be used for marketing or reviews, and where is the permission kept?","Чи використовуватимуть контакти пацієнтів для маркетингу або відгуків і де зберігають дозвіл?")),
  rule("security-policies","ask",("The code cannot show written policies.","З коду не видно письмових політик."),[],("Which written security policies exist, and when were they last reviewed?","Які письмові політики безпеки є і коли їх востаннє переглядали?")),
  rule("incident-response","ask",("The code cannot show an incident plan.","З коду не видно плану на випадок інциденту."),[],("Who is told when something looks wrong, and what do they do first?","Кого сповіщають, коли щось не так, і що ця людина робить спершу?")),
+ rule("risk-management","fail",("With no risk analysis, no risk has an owner or a date.","Без аналізу ризиків жоден ризик не має відповідального чи дати."),[C("security","no risk analysis")],("Give each risk an owner, a date and an outcome.","Дати кожному ризику відповідального, дату й результат."),"S"),
+ rule("identity-verification","partial",("A password reset link works once, but it never expires.","Посилання на скидання пароля одноразове, але безстрокове."),[F("api/routes/reset.ts",15,"no expiry on the link")],("End the link after an hour.","Завершувати дію посилання через годину."),"S",severity="medium"),
+ rule("no-trackers","fail",("An analytics tag runs on the intake form and sends page addresses.","Тег аналітики працює на сторінці анкети й надсилає адреси сторінок."),[F("web/index.html",11,"analytics tag on every page")],("Remove the tag from every page that a patient sees after sign-in or booking.","Прибрати тег з кожної сторінки, яку пацієнт бачить після входу чи запису."),"S",severity="high"),
 ]
+HIGH = {"access-default-deny","access-rbac","no-phi-in-logs","no-phi-in-messages","business-associates","audit-controls","service-boundary"}
+LOW = {"security-headers","no-error-leakage","password-policy"}
+for r in rules:
+    if r["status"] in ("fail", "partial"):
+        r.setdefault("severity", "high" if r["id"] in HIGH else "low" if r["id"] in LOW else "medium")
 audit = {
  "catalog": CATALOG,
  "app": {"name": "Riverside Intake (made-up example)", "version": 1, "at": D + "T12:00+00:00", "date": D, "stack": t("React, Node.js API, hosted PostgreSQL. This app does not exist.", "React, API на Node.js, PostgreSQL на хостингу. Цього застосунку не існує.")},
@@ -70,14 +78,15 @@ audit = {
   ctx("baas","None.","Жодних."), ctx("security","No risk analysis and no training.","Немає ні аналізу ризиків, ні навчання."), ctx("backups","Daily; a restore was never tested.","Щодня; відновлення не перевіряли."),
   *({"id": i} for i in ("users","entity","volume","systems","platform","offCode","target","deadline"))],
  "rules": rules,
- "extra": [{"severity":"high","title":t("Symptoms are sent to an AI service","Симптоми надсилаються в AI-сервіс"),"finding":t("The summary button sends the full form to a model provider with no BAA.","Кнопка підсумку надсилає всю форму постачальнику моделі без BAA."),"fix":t("Use a provider under a BAA, or remove the feature.","Використати постачальника з BAA або прибрати функцію."),"evidence":[F("api/routes/summary.ts",22,"form placed in the prompt")]}],
+ "extra": [{"severity":"high","effort":"M","title":t("Symptoms are sent to an AI service","Симптоми надсилаються в AI-сервіс"),"finding":t("The summary button sends the full form to a model provider with no BAA.","Кнопка підсумку надсилає всю форму постачальнику моделі без BAA."),"fix":t("Use a provider under a BAA, or remove the feature.","Використати постачальника з BAA або прибрати функцію."),"evidence":[F("api/routes/summary.ts",22,"form placed in the prompt")]}],
  "vendors": [
   {"name":"Example Hosting","purpose":t("App and database","Застосунок і база"),"seesPhi":"yes","baa":"unknown","signed":"no","evidence":["api/db.ts:3"],"action":t("Ask whether your plan includes a BAA.","Запитати, чи ваш тариф містить BAA.")},
   {"name":"Example AI","purpose":t("Form summaries","Підсумки анкет"),"seesPhi":"yes","baa":"unknown","signed":"no","evidence":["api/routes/summary.ts:22"],"action":t("Sign a BAA or replace it.","Підписати BAA або замінити.")},
   {"name":"Example Fonts","purpose":t("Web fonts","Веб-шрифти"),"seesPhi":"no","baa":"not-needed"}],
  "migration": [
-  {"text":t("Close the open export, check whose record is opened and who may change roles, and stop logging forms.","Закрити відкритий експорт, перевіряти, чий запис відкривають і хто змінює ролі, та перестати логувати форми."),"effort":"S"},
-  {"text":t("Move to hosting and an AI provider under a BAA.","Перейти на хостинг і AI-постачальника з BAA."),"effort":"L"},
-  {"text":t("Add the access log, a second factor and idle sign-out.","Додати журнал доступу, другий фактор і вихід за неактивності."),"effort":"M"}],
+  {"text":t("Close the open export, check whose record is opened and who may change roles, and stop logging forms.","Закрити відкритий експорт, перевіряти, чий запис відкривають і хто змінює ролі, та перестати логувати форми."),"stage":"stop","effort":"S"},
+  {"text":t("Move to hosting and an AI provider under a BAA.","Перейти на хостинг і AI-постачальника з BAA."),"stage":"close","effort":"L"},
+  {"text":t("Add the access log, a second factor and idle sign-out.","Додати журнал доступу, другий фактор і вихід за неактивності."),"stage":"close","effort":"M"},
+  {"text":t("Write the risk analysis and the incident plan, train the staff and test one restore.","Написати аналіз ризиків і план на випадок інциденту, навчити персонал і перевірити одне відновлення."),"stage":"prove","effort":"M"}],
 }
 pathlib.Path(__file__).with_name("audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n")

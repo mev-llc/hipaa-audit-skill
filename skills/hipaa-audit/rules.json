@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29.2",
+  "version": "2026-12-30",
   "sources": [
     {
       "name": "45 CFR Part 164 Subpart C (Security Rule)",
@@ -180,6 +180,19 @@
       }
     },
     {
+      "id": "identity-verification",
+      "title": "A person is identified before data is given out",
+      "cfr": "164.514(h), 164.312(d)",
+      "safeguard": "technical",
+      "required": true,
+      "since": "2026-12-30",
+      "summary": "Password resets, invitations, phone support and record requests are the ways around the sign-in. Each must establish who is asking.",
+      "lookFor": "Reset and invitation links: how long they live, whether they work once, whether a reset skips the second factor. First passwords that an administrator chooses. How support identifies a caller. A family member who shares the mailbox or phone.",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
       "id": "transmission-security",
       "title": "Data travels only over TLS",
       "cfr": "164.312(e)(1)",
@@ -187,7 +200,7 @@
       "required": true,
       "nist80066": "5.3.5 Transmission Security",
       "summary": "Nothing is sent in clear text outside the local machine.",
-      "lookFor": "TLS for the browser, between services and to the database; Secure, HttpOnly and SameSite cookies; no plain http:// addresses.",
+      "lookFor": "TLS for the browser, between services and to the database; Secure, HttpOnly and SameSite cookies; no plain http:// addresses. Check each hop: whether the database certificate is verified, whether the load balancer talks to the app over HTTP, whether outgoing email requires TLS.",
       "check": {
         "type": "auto"
       }
@@ -213,7 +226,7 @@
       "required": true,
       "nist80066": "5.3.2 Audit Controls",
       "summary": "Logs are read by operators and copied to tools that are not covered by a BAA, so they never carry PHI.",
-      "lookFor": "Console and logger calls, error trackers and tracing: do they carry records, request bodies, names or raw error messages? Include browser telemetry, analytics and session replay.",
+      "lookFor": "Console and logger calls, error trackers and tracing: do they carry records, request bodies, names or raw error messages? Include browser telemetry, analytics and session replay and screen recordings in phone apps.",
       "check": {
         "type": "auto"
       }
@@ -239,7 +252,7 @@
       "required": true,
       "nist80066": "5.3.1 Access Control",
       "summary": "localStorage survives sign-out and is readable by any script on the page.",
-      "lookFor": "localStorage, sessionStorage, IndexedDB, service workers and saved query caches.",
+      "lookFor": "localStorage, sessionStorage, IndexedDB, service workers and saved query caches. Replies with patient data without Cache-Control: no-store. In a phone app: plain storage, drafts and queues, and whether the phone's cloud backup copies them.",
       "check": {
         "type": "auto"
       }
@@ -252,7 +265,7 @@
       "required": false,
       "nist80066": "5.3.3 Integrity",
       "summary": "Stack traces and SQL stay on the server.",
-      "lookFor": "What an unexpected error returns: a fixed message, or a stack trace, SQL or the vendor's text.",
+      "lookFor": "What an unexpected error returns: a fixed message, or a stack trace, SQL or the vendor's text. Also what a public status address shows about vendors, versions and the database.",
       "check": {
         "type": "auto"
       }
@@ -297,6 +310,19 @@
       }
     },
     {
+      "id": "risk-management",
+      "title": "Known risks are being closed",
+      "cfr": "164.308(a)(1)(ii)(B)",
+      "safeguard": "administrative",
+      "required": true,
+      "since": "2026-12-30",
+      "summary": "Each risk from the analysis has an owner, a date and an outcome. A list that nobody works through does not count.",
+      "lookFor": "Cannot be seen in code alone. A risk register or tickets with owners and dates. Compare them with what the code shows: a risk marked closed that is still there is a finding. An \"addressable\" safeguard that was skipped needs its reason in writing (164.306(d)(3)).",
+      "check": {
+        "type": "manual"
+      }
+    },
+    {
       "id": "workforce-training",
       "title": "Security awareness training",
       "cfr": "164.308(a)(5)(i)",
@@ -312,12 +338,12 @@
     {
       "id": "contingency-backup",
       "title": "Backups and disaster recovery",
-      "cfr": "164.308(a)(7)(ii)(A)",
+      "cfr": "164.308(a)(7)",
       "safeguard": "administrative",
       "required": true,
       "nist80066": "5.1.7 Contingency Plan",
-      "summary": "Exact copies of ePHI can be restored.",
-      "lookFor": "Backup settings in infrastructure code, and whether a restore was ever tested.",
+      "summary": "Exact copies of ePHI can be restored, and the people who need the data know how to work while the system is down.",
+      "lookFor": "Backup settings in infrastructure code, whether a restore was ever tested and when, a recovery plan with times, and a way to keep caring for patients while the app is down.",
       "check": {
         "type": "manual"
       }
@@ -325,12 +351,12 @@
     {
       "id": "business-associates",
       "title": "BAAs with every vendor that touches PHI",
-      "cfr": "164.308(b)(1)",
+      "cfr": "164.308(b), 164.314(a), 164.504(e)",
       "safeguard": "administrative",
       "required": true,
       "nist80066": "5.1.9 Business Associate Contracts",
       "summary": "Hosting, email, monitoring and AI vendors that see PHI must sign a BAA.",
-      "lookFor": "A signed BAA with every vendor marked as receiving PHI in the vendor list.",
+      "lookFor": "A signed BAA with every vendor marked as receiving PHI in the vendor list, and between the app's owner and its own customers and contractors with access. A vendor's own subcontractors need one too.",
       "check": {
         "type": "manual"
       }
@@ -382,7 +408,7 @@
       "required": true,
       "since": "2026-12-29",
       "summary": "The server shapes each response for the viewer. A field the screen hides is still disclosed when the response holds it.",
-      "lookFor": "Explicit field lists or mappers, against whole rows returned to the browser. Compare what an endpoint returns with what its screen shows. An internal patient id also counts when it reaches somebody who should not know who the patient is. Feature switches must be enforced on the server.",
+      "lookFor": "Explicit field lists or mappers, against whole rows returned to the browser. Compare what an endpoint returns with what its screen shows. An internal patient id also counts when it reaches somebody who should not know who the patient is. Feature switches must be enforced on the server. Data that is collected and then used by nothing, such as a recording, counts too.",
       "check": {
         "type": "auto"
       }
@@ -422,6 +448,19 @@
       "since": "2026-12-29",
       "summary": "A message leaves the system for good: it stays in mailboxes, lock screens and vendors' logs. It should carry a link that needs a sign-in.",
       "lookFor": "Subjects, bodies and attachments of email, SMS, push and chat, and digests built from records. Initials with a surname, a location or a stage identify a person too. Follow each link in a message: what does somebody see who opens it without signing in?",
+      "check": {
+        "type": "auto"
+      }
+    },
+    {
+      "id": "no-trackers",
+      "title": "No trackers where patient data shows",
+      "cfr": "164.502(a), 164.502(e)",
+      "safeguard": "technical",
+      "required": true,
+      "since": "2026-12-30",
+      "summary": "Analytics, advertising tags, session replay and embedded widgets send addresses, clicks and screen content to a third party, which needs a BAA or must not be there.",
+      "lookFor": "Script tags, tag managers, analytics and advertising SDKs, session replay, chat widgets, maps and embedded video, on signed-in pages and on public pages that show a condition, a booking or a sign-up. Tags added at the edge or in a tag manager do not show in the code: ask.",
       "check": {
         "type": "auto"
       }
@@ -533,12 +572,12 @@
     {
       "id": "patient-rights",
       "title": "Patients' requests can be answered",
-      "cfr": "164.524, 164.526, 164.528",
+      "cfr": "164.520, 164.522, 164.524, 164.526, 164.528",
       "safeguard": "privacy",
       "required": true,
       "since": "2026-12-29",
       "summary": "A person can get a copy of their record, ask for a correction and get a list of disclosures. A business associate supports the covered entity in this, as the BAA says.",
-      "lookFor": "Whether one patient's data can be exported whole, and whether the log can list disclosures of it. Who answers such requests, and in what time.",
+      "lookFor": "Whether one patient's data can be exported whole, and whether the log can list disclosures of it. Whether a patient can ask to be contacted another way or limit who sees a record. Who answers such requests, and in what time. Who gives patients the privacy notice.",
       "check": {
         "type": "manual"
       }

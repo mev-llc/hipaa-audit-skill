@@ -183,5 +183,17 @@
   "incident-response": {
     "en": "Security incidents are handled by a plan",
     "uk": "На інциденти безпеки реагують за планом"
+  },
+  "identity-verification": {
+    "en": "A person is identified before data is given out",
+    "uk": "Особу перевіряють, перш ніж видати дані"
+  },
+  "risk-management": {
+    "en": "Known risks are being closed",
+    "uk": "Відомі ризики закривають"
+  },
+  "no-trackers": {
+    "en": "No trackers where patient data shows",
+    "uk": "Немає трекерів там, де видно дані пацієнтів"
   }
 }
